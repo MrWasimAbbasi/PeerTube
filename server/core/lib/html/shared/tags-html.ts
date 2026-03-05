@@ -163,7 +163,8 @@ export class TagsHtml {
     const metaTags = {
       'og:type': tags.ogType,
       'og:site_name': tags.escapedSiteName,
-      'og:title': tags.escapedTitle
+      'og:title': tags.escapedTitle,
+      'og:platform': tags.escapedSiteName ?? 'PeerTube'
     }
 
     if (tags.image?.url) {
