@@ -72,6 +72,22 @@ server {
     proxy_pass http://backend;
   }
 
+  ##
+  # Greyhive — optional blog XML sitemap at /blog/sitemap.xml
+  #
+  # The blog plugin serves sitemap XML from the plugin router (versioned path), e.g.:
+  #   /plugins/peertube-plugin-blog-management/<VERSION>/router/public/blog-sitemap.xml
+  #
+  # After each plugin upgrade, update <VERSION> (or discover it once from your instance’s
+  # /plugins listing / admin UI). Then uncomment:
+  #
+  # location = /blog/sitemap.xml {
+  #   proxy_set_header Host $host;
+  #   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  #   proxy_set_header X-Real-IP $remote_addr;
+  #   proxy_pass http://backend/plugins/peertube-plugin-blog-management/3.2.17/router/public/blog-sitemap.xml;
+  # }
+
   location / {
     try_files /dev/null @api;
   }

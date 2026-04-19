@@ -77,6 +77,17 @@ const routes: Routes = [
     }
   },
 
+  // Greyhive: serve plugin client routes at /blog/... (logical route keys remain /blog/... from registerClientRoute).
+  {
+    path: 'blog',
+    loadChildren: () => import('./shared/shared-plugin-pages/routes'),
+    canActivateChild: [ MetaGuard ],
+    data: {
+      parentRoute: '/',
+      pluginRouteBase: '/blog'
+    }
+  },
+
   {
     path: 'about',
     loadChildren: () => import('./+about/routes'),

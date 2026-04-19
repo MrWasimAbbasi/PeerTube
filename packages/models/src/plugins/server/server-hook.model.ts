@@ -116,6 +116,10 @@ export const serverFilterHookObject = {
   // Peertube >= 5.2
   'filter:html.client.json-ld.result': true,
 
+  // Mutate default SPA index HTML after title, description, Open Graph, and canonical are applied.
+  // Params: { req: express.Request, res: express.Response }
+  'filter:html.client.built.result': true,
+
   'filter:job-queue.process.params': true,
   'filter:job-queue.process.result': true,
 

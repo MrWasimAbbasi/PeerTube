@@ -89,7 +89,10 @@ export {
 // ---------------------------------------------------------------------------
 
 async function generateHTMLPage (req: express.Request, res: express.Response, paramLang?: string) {
-  const html = await ClientHtml.getDefaultHTMLPage(req, res, paramLang)
+  let html = await ClientHtml.getDefaultHTMLPage(req, res, paramLang)
+
+  const { PluginManager } = await import('../plugins/plugin-manager.js')
+  html = await PluginManager.Instance.runHook('filter:html.client.built.result', html, { req, res })
 
   return sendHTML(html, res, true)
 }

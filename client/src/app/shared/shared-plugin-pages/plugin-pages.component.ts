@@ -54,7 +54,11 @@ export class PluginPagesComponent implements OnDestroy, AfterViewInit {
       return
     }
 
-    const path = '/' + this.route.snapshot.url.map(u => u.path).join('/')
+    const tail = this.route.snapshot.url.map(u => u.path).join('/')
+    const base = this.route.snapshot.data.pluginRouteBase as string | undefined
+    const path = base
+      ? base + (tail ? '/' + tail : '')
+      : '/' + tail
 
     const registered = this.pluginService.getRegisteredClientRoute(path, this.route.snapshot.data.parentRoute)
     if (!registered) {
