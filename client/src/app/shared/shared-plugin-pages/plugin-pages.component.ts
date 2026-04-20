@@ -41,8 +41,11 @@ export class PluginPagesComponent implements OnDestroy, AfterViewInit {
     if (!a.target && href.startsWith('/')) {
       event.preventDefault()
       event.stopPropagation()
-
-      this.router.navigateByUrl(href)
+      // Normalize internal links from custom HTML (e.g. `/blog/category/x/`) to avoid
+      // transient route mismatches on client-side navigation.
+      const u = new URL(href, window.location.origin)
+      const normalizedPath = u.pathname.replace(/\/+$/, '') || '/'
+      this.router.navigateByUrl(normalizedPath + u.search + u.hash)
     }
   }
 

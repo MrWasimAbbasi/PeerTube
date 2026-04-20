@@ -88,6 +88,17 @@ const routes: Routes = [
     }
   },
 
+  // Greyhive: custom pages plugin routes at /pages/... (registerClientRoute keys stay /pages/...).
+  {
+    path: 'pages',
+    loadChildren: () => import('./shared/shared-plugin-pages/routes'),
+    canActivateChild: [ MetaGuard ],
+    data: {
+      parentRoute: '/',
+      pluginRouteBase: '/pages'
+    }
+  },
+
   {
     path: 'about',
     loadChildren: () => import('./+about/routes'),
