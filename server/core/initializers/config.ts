@@ -1005,6 +1005,9 @@ const CONFIG = {
     get ROBOTS () {
       return config.get<string>('instance.robots')
     },
+    get LLMS () {
+      return config.get<string>('instance.llms')
+    },
     get SECURITYTXT () {
       return config.get<string>('instance.securitytxt')
     }

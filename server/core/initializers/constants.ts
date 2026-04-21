@@ -171,6 +171,7 @@ export const SORTABLE_COLUMNS = {
 export const ROUTE_CACHE_LIFETIME = {
   FEEDS: '15 minutes',
   ROBOTS: '2 hours',
+  LLMS: '2 hours',
   SITEMAP: '1 day',
   SECURITYTXT: '2 hours',
   NODEINFO: '10 minutes',

@@ -91,6 +91,16 @@ wellKnownRouter.use('/.well-known/host-meta',
   }
 )
 
+wellKnownRouter.get('/.well-known/llms.txt',
+  wellKnownRateLimiter,
+  cacheRoute(ROUTE_CACHE_LIFETIME.LLMS),
+  (_, res: express.Response) => {
+    res.type('text/plain')
+
+    return res.send(CONFIG.INSTANCE.LLMS)
+  }
+)
+
 wellKnownRouter.use('/.well-known/',
   wellKnownRateLimiter,
   cacheRoute(ROUTE_CACHE_LIFETIME.WELL_KNOWN),

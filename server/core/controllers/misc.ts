@@ -25,6 +25,13 @@ miscRouter.get('/robots.txt', apiRateLimiter, cacheRoute(ROUTE_CACHE_LIFETIME.RO
   return res.send(CONFIG.INSTANCE.ROBOTS)
 })
 
+// llms.txt service (https://llmstxt.org/)
+miscRouter.get('/llms.txt', apiRateLimiter, cacheRoute(ROUTE_CACHE_LIFETIME.LLMS), (_, res: express.Response) => {
+  res.type('text/plain')
+
+  return res.send(CONFIG.INSTANCE.LLMS)
+})
+
 miscRouter.all('/teapot', apiRateLimiter, getCup, asyncMiddleware(serveIndexHTML))
 
 // security.txt service

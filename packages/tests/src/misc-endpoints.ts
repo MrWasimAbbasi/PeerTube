@@ -109,6 +109,16 @@ describe('Test misc endpoints', function () {
       expect(remoteInteract.template).to.equal(server.url + '/remote-interaction?uri={uri}')
     })
 
+    it('Should get llms.txt from .well-known', async function () {
+      const res = await makeGetRequest({
+        url: server.url,
+        path: '/.well-known/llms.txt',
+        expectedStatus: HttpStatusCode.OK_200
+      })
+
+      expect(res.headers['content-type']).to.match(/text\/plain/)
+    })
+
     it('Should return 404 for non-existing files in /.well-known', async function () {
       await makeGetRequest({
         url: server.url,
@@ -141,6 +151,16 @@ describe('Test misc endpoints', function () {
       })
 
       expect(res.text).to.contain('User-agent')
+    })
+
+    it('Should get llms.txt', async function () {
+      const res = await makeGetRequest({
+        url: server.url,
+        path: '/llms.txt',
+        expectedStatus: HttpStatusCode.OK_200
+      })
+
+      expect(res.headers['content-type']).to.match(/text\/plain/)
     })
 
     it('Should get security.txt', async function () {

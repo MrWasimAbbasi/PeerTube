@@ -995,6 +995,9 @@ instance:
     User-agent: *
     Disallow:
 
+  # llms.txt rules (https://llmstxt.org/). Served by PeerTube at /llms.txt and /.well-known/llms.txt from this config key.
+  llms: ''
+
   # /.well-known/security.txt rules. This endpoint is cached, so you may have to wait a few hours before viewing your changes
   # To discourage researchers from testing your instance and disable security.txt integration, set this to an empty string
   securitytxt: |

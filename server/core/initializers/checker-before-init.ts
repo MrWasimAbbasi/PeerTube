@@ -145,6 +145,7 @@ export function checkMissedConfig () {
     'instance.is_nsfw',
     'instance.default_nsfw_policy',
     'instance.robots',
+    'instance.llms',
     'instance.securitytxt',
     'instance.server_country',
     'instance.support.text',
