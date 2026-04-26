@@ -8,6 +8,7 @@ import { MUserAccountDefault } from '@server/types/models/index.js'
 import express from 'express'
 import { auditLoggerFactory, getAuditIdFromRes, UserAuditView } from '../../../helpers/audit-logger.js'
 import { logger, loggerTagsFactory } from '../../../helpers/logger.js'
+import { comparePassword } from '../../../helpers/peertube-crypto.js'
 import { generateRandomString, getFormattedObjects } from '../../../helpers/utils.js'
 import { sequelizeTypescript } from '../../../initializers/database.js'
 import { Emailer } from '../../../lib/emailer.js'
@@ -20,6 +21,7 @@ import {
   asyncRetryTransactionMiddleware,
   authenticate,
   ensureUserHasRight,
+  optionalAuthenticate,
   paginationValidator,
   setDefaultPagination,
   setDefaultSort,
@@ -49,6 +51,7 @@ import { twoFactorRouter } from './two-factor.js'
 import { userExportsRouter } from './user-exports.js'
 import { userImportRouter } from './user-imports.js'
 import { retryTransactionWrapper } from '@server/helpers/database-utils.js'
+import { QueryTypes } from 'sequelize'
 
 const auditLogger = auditLoggerFactory('users')
 const lTags = loggerTagsFactory('api', 'users')
@@ -129,6 +132,7 @@ usersRouter.delete(
 usersRouter.post('/ask-reset-password', asyncMiddleware(usersAskResetPasswordValidator), asyncMiddleware(askResetUserPassword))
 
 usersRouter.post('/:id/reset-password', asyncMiddleware(usersResetPasswordValidator), asyncMiddleware(resetUserPassword))
+usersRouter.post('/onboarding', optionalAuthenticate, asyncMiddleware(saveSignupOnboarding))
 
 // ---------------------------------------------------------------------------
 
@@ -337,4 +341,220 @@ async function changeUserBlock (res: express.Response, user: MUserAccountDefault
   Emailer.Instance.addUserBlockJob({ username: user.username, email: user.email, language: user.getLanguage(), blocked: block, reason })
 
   auditLogger.update(getAuditIdFromRes(res), new UserAuditView(user.toFormattedJSON()), oldUserAuditView)
+}
+
+type OnboardingBody = {
+  interestIds?: number[]
+  persona?: string
+  zip?: string
+  ageRange?: string
+  genderMale?: boolean
+  genderFemale?: boolean
+  username?: string
+  password?: string
+  registrationId?: number
+}
+
+const REGISTRATION_STATE_PENDING = 1
+let onboardingTableReady: Promise<void>
+let onboardingRegistrationTableReady: Promise<void>
+
+function validateOnboardingBody (body: OnboardingBody): { error?: string, data?: Required<Pick<OnboardingBody, 'interestIds' | 'persona' | 'zip' | 'ageRange' | 'genderMale' | 'genderFemale'>> } {
+  const interestIds = body.interestIds
+  const persona = typeof body.persona === 'string' ? body.persona.trim() : ''
+  const zip = typeof body.zip === 'string' ? body.zip.trim() : ''
+  const ageRange = typeof body.ageRange === 'string' ? body.ageRange.trim() : ''
+  const genderMale = body.genderMale === true
+  const genderFemale = body.genderFemale === true
+
+  if (!Array.isArray(interestIds) || interestIds.length === 0 || interestIds.length > 5) {
+    return { error: 'Choose between 1 and 5 interests.' }
+  }
+  if (!interestIds.every(id => typeof id === 'number' && Number.isFinite(id))) {
+    return { error: 'Invalid interest ids.' }
+  }
+  if (!persona) {
+    return { error: 'Persona is required.' }
+  }
+  if (!/^\d{1,5}$/.test(zip)) {
+    return { error: 'ZIP code must be 1–5 digits.' }
+  }
+  if (!ageRange) {
+    return { error: 'Age range is required.' }
+  }
+  if (!genderMale && !genderFemale) {
+    return { error: 'Gender selection is required.' }
+  }
+
+  return {
+    data: { interestIds, persona, zip, ageRange, genderMale, genderFemale }
+  }
+}
+
+async function ensureOnboardingTables () {
+  if (!onboardingTableReady) {
+    onboardingTableReady = sequelizeTypescript.query(
+      `CREATE TABLE IF NOT EXISTS greyhive_signup_onboarding (
+        id SERIAL PRIMARY KEY,
+        "userId" INTEGER NOT NULL UNIQUE REFERENCES "user" (id) ON DELETE CASCADE,
+        "interestIds" JSONB NOT NULL,
+        persona VARCHAR(255) NOT NULL,
+        zip VARCHAR(8) NOT NULL,
+        "ageRange" VARCHAR(32) NOT NULL,
+        "genderMale" BOOLEAN NOT NULL DEFAULT FALSE,
+        "genderFemale" BOOLEAN NOT NULL DEFAULT FALSE,
+        "savedAt" TIMESTAMP WITH TIME ZONE NOT NULL
+      )`,
+      { type: QueryTypes.RAW }
+    ).then(() => sequelizeTypescript.query(
+      'CREATE INDEX IF NOT EXISTS idx_greyhive_signup_onboarding_saved_at ON greyhive_signup_onboarding ("savedAt" DESC)',
+      { type: QueryTypes.RAW }
+    )).then(() => undefined).catch(err => {
+      onboardingTableReady = undefined
+      throw err
+    })
+  }
+
+  if (!onboardingRegistrationTableReady) {
+    onboardingRegistrationTableReady = sequelizeTypescript.query(
+      `CREATE TABLE IF NOT EXISTS greyhive_signup_onboarding_registration (
+        id SERIAL PRIMARY KEY,
+        "registrationId" INTEGER NOT NULL UNIQUE REFERENCES "userRegistration" (id) ON DELETE CASCADE,
+        "interestIds" JSONB NOT NULL,
+        persona VARCHAR(255) NOT NULL,
+        zip VARCHAR(8) NOT NULL,
+        "ageRange" VARCHAR(32) NOT NULL,
+        "genderMale" BOOLEAN NOT NULL DEFAULT FALSE,
+        "genderFemale" BOOLEAN NOT NULL DEFAULT FALSE,
+        "savedAt" TIMESTAMP WITH TIME ZONE NOT NULL
+      )`,
+      { type: QueryTypes.RAW }
+    ).then(() => sequelizeTypescript.query(
+      'CREATE INDEX IF NOT EXISTS idx_greyhive_onboarding_reg_saved_at ON greyhive_signup_onboarding_registration ("savedAt" DESC)',
+      { type: QueryTypes.RAW }
+    )).then(() => undefined).catch(err => {
+      onboardingRegistrationTableReady = undefined
+      throw err
+    })
+  }
+
+  await onboardingTableReady
+  await onboardingRegistrationTableReady
+}
+
+async function saveSignupOnboarding (req: express.Request, res: express.Response) {
+  const validated = validateOnboardingBody(req.body || {})
+  if (validated.error) {
+    return res.status(HttpStatusCode.BAD_REQUEST_400).json({ error: validated.error })
+  }
+
+  await ensureOnboardingTables()
+
+  const body: OnboardingBody = req.body || {}
+  const userAuthed = res.locals.oauth?.token?.User
+  const username = typeof body.username === 'string' ? body.username.trim() : ''
+  const password = typeof body.password === 'string' ? body.password : ''
+  const registrationId = body.registrationId != null ? parseInt(String(body.registrationId), 10) : NaN
+
+  let userId: number = userAuthed?.id
+  let pendingRegistrationId: number
+
+  if (!userId) {
+    if (!password) {
+      return res.status(HttpStatusCode.UNAUTHORIZED_401).json({ error: 'Unauthorized' })
+    }
+
+    if (Number.isFinite(registrationId)) {
+      const rows = await sequelizeTypescript.query(
+        'SELECT id, username, password, state FROM "userRegistration" WHERE id = :id',
+        { replacements: { id: registrationId }, type: QueryTypes.SELECT }
+      ) as any[]
+      const registration = rows[0]
+
+      if (!registration || registration.state !== REGISTRATION_STATE_PENDING) {
+        return res.status(HttpStatusCode.FORBIDDEN_403).json({ error: 'Invalid registration.' })
+      }
+      if (username && registration.username !== username) {
+        return res.status(HttpStatusCode.FORBIDDEN_403).json({ error: 'Invalid credentials.' })
+      }
+      if (!await comparePassword(password, registration.password)) {
+        return res.status(HttpStatusCode.FORBIDDEN_403).json({ error: 'Invalid credentials.' })
+      }
+
+      pendingRegistrationId = registration.id
+    } else if (username) {
+      const rows = await sequelizeTypescript.query(
+        'SELECT id, password FROM "user" WHERE username = :username',
+        { replacements: { username }, type: QueryTypes.SELECT }
+      ) as any[]
+      const user = rows[0]
+      if (!user || !await comparePassword(password, user.password)) {
+        return res.status(HttpStatusCode.FORBIDDEN_403).json({ error: 'Invalid credentials.' })
+      }
+      userId = user.id
+    } else {
+      return res.status(HttpStatusCode.UNAUTHORIZED_401).json({ error: 'Unauthorized' })
+    }
+  }
+
+  const { interestIds, persona, zip, ageRange, genderMale, genderFemale } = validated.data
+  const savedAt = new Date()
+
+  if (pendingRegistrationId) {
+    await sequelizeTypescript.query(
+      `INSERT INTO greyhive_signup_onboarding_registration
+        ("registrationId", "interestIds", persona, zip, "ageRange", "genderMale", "genderFemale", "savedAt")
+      VALUES (:registrationId, :interestIds::jsonb, :persona, :zip, :ageRange, :genderMale, :genderFemale, :savedAt)
+      ON CONFLICT ("registrationId") DO UPDATE SET
+        "interestIds" = EXCLUDED."interestIds",
+        persona = EXCLUDED.persona,
+        zip = EXCLUDED.zip,
+        "ageRange" = EXCLUDED."ageRange",
+        "genderMale" = EXCLUDED."genderMale",
+        "genderFemale" = EXCLUDED."genderFemale",
+        "savedAt" = EXCLUDED."savedAt"`,
+      {
+        replacements: {
+          registrationId: pendingRegistrationId,
+          interestIds: JSON.stringify(interestIds),
+          persona,
+          zip,
+          ageRange,
+          genderMale,
+          genderFemale,
+          savedAt
+        },
+        type: QueryTypes.RAW
+      }
+    )
+  } else {
+    await sequelizeTypescript.query(
+      `INSERT INTO greyhive_signup_onboarding
+        ("userId", "interestIds", persona, zip, "ageRange", "genderMale", "genderFemale", "savedAt")
+      VALUES (:userId, :interestIds::jsonb, :persona, :zip, :ageRange, :genderMale, :genderFemale, :savedAt)
+      ON CONFLICT ("userId") DO UPDATE SET
+        "interestIds" = EXCLUDED."interestIds",
+        persona = EXCLUDED.persona,
+        zip = EXCLUDED.zip,
+        "ageRange" = EXCLUDED."ageRange",
+        "genderMale" = EXCLUDED."genderMale",
+        "genderFemale" = EXCLUDED."genderFemale",
+        "savedAt" = EXCLUDED."savedAt"`,
+      {
+        replacements: {
+          userId,
+          interestIds: JSON.stringify(interestIds),
+          persona,
+          zip,
+          ageRange,
+          genderMale,
+          genderFemale,
+          savedAt
+        },
+        type: QueryTypes.RAW
+      }
+    )
+  }
+
+  return res.status(HttpStatusCode.NO_CONTENT_204).end()
 }

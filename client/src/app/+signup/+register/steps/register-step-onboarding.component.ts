@@ -83,25 +83,8 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
 
   private select2Bound = false
 
-  /** Must match `package.json` "name" of the server plugin. */
-  private static readonly GREYHIVE_SIGNUP_PLUGIN_NPM = 'peertube-plugin-greyhive-signup'
-
-  /**
-   * Prefer `/plugins/:name/:version/router/...` (see PeerTube `plugins.ts` + `getBaseRouterRoute`).
-   * If the plugin failed to register, it may be missing from HTML config — fall back to unversioned URL.
-   */
-  private resolveOnboardingPostUrl (): string {
-    const registered = this.server.getHTMLConfig()?.plugin?.registered
-    const plugin = registered?.find(p =>
-      p.npmName === RegisterStepOnboardingComponent.GREYHIVE_SIGNUP_PLUGIN_NPM ||
-      p.name === 'greyhive-signup'
-    )
-    if (plugin?.name && plugin?.version) {
-      return `${environment.apiUrl}/plugins/${plugin.name}/${plugin.version}/router/onboarding`
-    }
-
-    return `${environment.apiUrl}/plugins/greyhive-signup/router/onboarding`
-  }
+  /** Core API route (not plugin router), stable across environments. */
+  private static readonly ONBOARDING_API_URL = `${environment.apiUrl}/api/v1/users/onboarding`
 
   ngOnInit () {
     this.server.getVideoCategories()
@@ -196,8 +179,6 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
       return
     }
 
-    const onboardingUrl = this.resolveOnboardingPostUrl()
-
     this.submitting = true
     try {
       const pa = this.postAuth()
@@ -215,7 +196,7 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
         if (pa.registrationId != null) payload.registrationId = pa.registrationId
       }
 
-      await firstValueFrom(this.http.post(onboardingUrl, payload))
+      await firstValueFrom(this.http.post(RegisterStepOnboardingComponent.ONBOARDING_API_URL, payload))
       this.complete.emit()
     } catch (err: any) {
       const body = err?.error
