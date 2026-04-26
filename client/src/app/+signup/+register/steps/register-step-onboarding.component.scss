@@ -1,0 +1,163 @@
+@use '_variables' as *;
+
+:host {
+  display: block;
+  position: relative;
+  z-index: 2;
+}
+
+.onboarding-intro {
+  margin-bottom: 2rem;
+  text-align: left;
+}
+
+.onboarding-h1 {
+  font-size: 1.75rem;
+  font-weight: $font-bold;
+  margin-bottom: 0.75rem;
+  color: pvar(--primary);
+}
+
+.onboarding-lead {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: none;
+}
+
+.interests-multi-select {
+  width: 100%;
+}
+
+/* Select2 + theme alignment */
+:host ::ng-deep .select2-container {
+  width: 100% !important;
+}
+
+:host ::ng-deep .select2-container--default .select2-selection--multiple {
+  min-height: 44px;
+  background-color: pvar(--input-bg);
+  border: 1px solid pvar(--input-border-color);
+  border-radius: 4px;
+}
+
+:host ::ng-deep .select2-container--default .select2-selection--multiple .select2-selection__choice {
+  background-color: pvar(--bg-secondary-450);
+  border: 1px solid pvar(--bg-secondary-500);
+  color: pvar(--fg);
+}
+
+:host ::ng-deep .select2-container--default.select2-container--focus .select2-selection--multiple {
+  border-color: pvar(--primary);
+}
+
+$greyhive-select2-panel-bg: #1b1a1de6;
+
+:host ::ng-deep .select2-dropdown {
+  background-color: $greyhive-select2-panel-bg;
+  border-color: pvar(--input-border-color);
+  color: pvar(--fg);
+}
+
+:host ::ng-deep .select2-results > .select2-results__options {
+  background-color: $greyhive-select2-panel-bg;
+}
+
+:host ::ng-deep .select2-container--default .select2-results__option {
+  background-color: transparent;
+  color: pvar(--fg);
+  position: relative;
+}
+
+/* Already-selected interests: visible check + tint in the dropdown */
+:host ::ng-deep .select2-container--default .select2-results__option[aria-selected='true'] {
+  background-color: rgba(255, 255, 255, 0.07);
+  padding-left: 2.15rem;
+}
+
+:host ::ng-deep .select2-container--default .select2-results__option[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 5px;
+  height: 9px;
+  margin-top: -6px;
+  border: solid pvar(--primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  box-sizing: border-box;
+}
+
+:host ::ng-deep .select2-search--dropdown {
+  background-color: $greyhive-select2-panel-bg;
+  padding: 6px 8px;
+}
+
+:host ::ng-deep .select2-search--dropdown .select2-search__field {
+  background-color: pvar(--input-bg);
+  border: 1px solid pvar(--input-border-color);
+  color: pvar(--input-fg);
+  border-radius: 4px;
+}
+
+/* Keyboard / hover focus in the list */
+:host ::ng-deep .select2-container--default .select2-results__option--highlighted {
+  background-color: var(--primary);
+  color: white;
+}
+
+:host ::ng-deep .select2-container--default .select2-results__option--highlighted[aria-selected='true']::before {
+  border-color: white;
+}
+
+:host ::ng-deep .select2-container--default .select2-search--inline .select2-search__field {
+  color: pvar(--input-fg);
+  margin-top: 6px;
+}
+
+.interest-count {
+  font-size: 13px;
+  margin-top: 6px;
+  color: pvar(--fg-350);
+}
+
+.gender-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.gender-option {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-weight: normal;
+  cursor: pointer;
+
+  input[type='checkbox'] {
+    margin: 0;
+  }
+}
+
+.onboarding-buttons {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0;
+}
+
+.onboarding-skip-button {
+  color: rgb(255, 255, 255);
+  background-color: var(--greyForegroundColor, #585858);
+  border: 1px solid #7c7979 !important;
+}
+
+.onboarding-skip-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}

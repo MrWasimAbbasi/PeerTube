@@ -17,14 +17,22 @@
   <div class="form-group">
     <my-peertube-checkbox inputName="terms" formControlName="terms">
       <ng-template ptTemplate="label">
-        <ng-container i18n>
-          I am at least {{ minimumAge() }} years old and agree
-          to the <a class="link-primary" (click)="onTermsClick($event)" href='#'>Terms</a>
-          @if (hasCodeOfConduct()) {
+        @if (policiesHref(); as href) {
+          <span class="text-muted" i18n>
+            By creating your account, you agree to {{ instanceName() }}'s
+            <a class="link-primary" [routerLink]="href">policies</a>
+            and confirm you are at least {{ minimumAge() }} years of age.
+          </span>
+        } @else {
+          <ng-container i18n>
+            I am at least {{ minimumAge() }} years old and agree
+            to the <a class="link-primary" (click)="onTermsClick($event)" href='#'>Terms</a>
+            @if (hasCodeOfConduct()) {
  and to the <a class="link-primary" (click)="onCodeOfConductClick($event)" href='#'>Code of Conduct</a>
 }
-          of {{ instanceName() }}
-        </ng-container>
+            of {{ instanceName() }}
+          </ng-container>
+        }
       </ng-template>
     </my-peertube-checkbox>
 

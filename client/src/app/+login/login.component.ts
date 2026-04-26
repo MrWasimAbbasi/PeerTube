@@ -68,8 +68,9 @@ export class LoginComponent extends FormReactive implements OnInit, AfterViewIni
 
   instanceBannerUrl: string
 
+  /** Terms accordion replaced by Greyhive policies link (same as signup). */
   instanceInformationPanels = {
-    terms: true,
+    terms: false,
     administrators: false,
     features: false,
     moderation: false,

@@ -1,0 +1,5 @@
+/* Greyhive signup: compact terms line (checkbox label). */
+:host.greyhive-signup-terms ::ng-deep my-peertube-checkbox label {
+  font-size: 14px;
+  line-height: 1.45;
+}

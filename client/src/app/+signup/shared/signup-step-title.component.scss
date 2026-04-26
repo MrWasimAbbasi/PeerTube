@@ -12,6 +12,23 @@
     max-width: 300px;
     margin: 15px auto 0;
   }
+
+  &.step-content-title--no-mascot {
+    margin-bottom: 28px;
+    text-align: left;
+
+    h2 {
+      margin-top: 0;
+      margin-left: 0;
+      margin-right: 0;
+      max-width: none;
+    }
+
+    .step-content-title-separator {
+      margin-left: 0;
+      margin-right: auto;
+    }
+  }
 }
 
 .step-content-title-separator {

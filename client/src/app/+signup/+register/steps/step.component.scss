@@ -20,3 +20,26 @@ label {
 .row {
   margin-bottom: 30px;
 }
+
+.register-step-user-single-column {
+  .form-group {
+    margin-bottom: 24px;
+  }
+
+  .input-group {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    width: 100%;
+
+    .form-control {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .input-group-text {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+  }
+}

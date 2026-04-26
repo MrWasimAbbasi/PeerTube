@@ -24,6 +24,9 @@ export class SignupMascotComponent {
   readonly imageName = input<MascotImageName>(undefined)
 
   get html () {
-    return this.sanitize.bypassSecurityTrustHtml(images[this.imageName()])
+    const name = this.imageName()
+    if (!name || !images[name]) return this.sanitize.bypassSecurityTrustHtml('')
+
+    return this.sanitize.bypassSecurityTrustHtml(images[name])
   }
 }

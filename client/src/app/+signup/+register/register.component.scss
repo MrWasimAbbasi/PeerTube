@@ -1,8 +1,96 @@
 @use '_variables' as *;
 @use '_mixins' as *;
 
-my-signup-step-title strong {
-  font-weight: $font-bold;
+.register-content-greyhive-flow my-register-stepper > section > header {
+  display: none !important;
+}
+
+.register-content-greyhive-flow {
+  max-width: 700px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Nudge first signup step toward vertical center */
+.greyhive-signup-step-body {
+  padding-top: clamp(1.5rem, 8vh, 4rem);
+  padding-bottom: 1rem;
+  box-sizing: border-box;
+
+  @media screen and (min-width: $small-view) {
+    min-height: calc(100dvh - 200px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-top: clamp(1rem, 5vh, 3rem);
+  }
+}
+
+/* Onboarding / post-signup step: sit slightly lower for better vertical balance */
+.greyhive-signup-step-two-body {
+  padding-top: clamp(2.25rem, 11vh, 5.5rem);
+  padding-bottom: 1.5rem;
+  box-sizing: border-box;
+
+  @media screen and (min-width: $small-view) {
+    min-height: calc(100dvh - 200px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-top: clamp(2.5rem, 12vh, 6rem);
+  }
+}
+
+.register-content-greyhive-flow .signup-page-heading {
+  margin-bottom: 1.25rem;
+  text-align: left;
+
+  .onboarding-h1 {
+    font-size: 1.75rem;
+    font-weight: $font-bold;
+    margin: 0;
+    color: pvar(--primary);
+  }
+}
+
+.greyhive-policies-secondary {
+  text-align: center;
+  margin: 0px 0 24px;
+}
+
+.register-content-greyhive-flow .step-buttons-signup-primary {
+  flex-direction: column;
+  align-items: stretch;
+
+  .primary-button {
+    margin-left: 0;
+    width: 100%;
+    max-width: 420px;
+    align-self: center;
+  }
+}
+
+.greyhive-policies-link {
+  display: inline-block;
+  padding: 8px 12px;
+  color: pvar(--primary);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 500;
+  border: 1px solid pvar(--primary);
+  border-radius: 4px;
+}
+
+.signup-inline-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 200px;
+  margin-bottom: 0;
 }
 
 .signup-disabled {

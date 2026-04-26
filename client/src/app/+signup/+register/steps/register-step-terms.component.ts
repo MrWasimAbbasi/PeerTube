@@ -1,5 +1,6 @@
 import { NgClass } from '@angular/common'
 import { Component, OnInit, inject, input, output } from '@angular/core'
+import { RouterLink } from '@angular/router'
 import { FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { FormReactive } from '@app/shared/shared-forms/form-reactive'
 import { FormReactiveService } from '@app/shared/shared-forms/form-reactive.service'
@@ -10,8 +11,8 @@ import { REGISTER_REASON_VALIDATOR, REGISTER_TERMS_VALIDATOR } from '../shared'
 @Component({
   selector: 'my-register-step-terms',
   templateUrl: './register-step-terms.component.html',
-  styleUrls: [ './step.component.scss' ],
-  imports: [ FormsModule, ReactiveFormsModule, NgClass, PeertubeCheckboxComponent, PeerTubeTemplateDirective ]
+  styleUrls: [ './step.component.scss', './register-step-terms.component.scss' ],
+  imports: [ FormsModule, ReactiveFormsModule, NgClass, PeertubeCheckboxComponent, PeerTubeTemplateDirective, RouterLink ]
 })
 export class RegisterStepTermsComponent extends FormReactive implements OnInit {
   protected formReactiveService = inject(FormReactiveService)
@@ -20,6 +21,8 @@ export class RegisterStepTermsComponent extends FormReactive implements OnInit {
   readonly requiresApproval = input<boolean>(undefined)
   readonly minimumAge = input(16)
   readonly instanceName = input<string>(undefined)
+  /** When set, the terms link in the checkbox points here instead of firing termsClick. */
+  readonly policiesHref = input<string | undefined>(undefined)
 
   readonly formBuilt = output<FormGroup>()
   readonly termsClick = output()

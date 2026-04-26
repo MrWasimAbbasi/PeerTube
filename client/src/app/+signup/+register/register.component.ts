@@ -1,20 +1,16 @@
-import { CdkStep, CdkStepperNext, CdkStepperPrevious } from '@angular/cdk/stepper'
+import { CdkStep } from '@angular/cdk/stepper'
 import { Component, OnInit, inject, viewChild } from '@angular/core'
 import { FormGroup } from '@angular/forms'
-import { ActivatedRoute, RouterLink } from '@angular/router'
-import { AuthService, ServerService } from '@app/core'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
+import { AuthService } from '@app/core'
 import { HooksService } from '@app/core/plugins/hooks.service'
-import { InstanceAboutAccordionComponent } from '@app/shared/shared-instance/instance-about-accordion.component'
 import { AlertComponent } from '@app/shared/shared-main/common/alert.component'
-import { PeerTubeProblemDocument, ServerConfig, ServerStats, UserRegister } from '@peertube/peertube-models'
+import { PeerTubeProblemDocument, ServerConfig } from '@peertube/peertube-models'
 import { LoaderComponent } from '../../shared/shared-main/common/loader.component'
-import { SignupLabelComponent } from '../../shared/shared-main/users/signup-label.component'
-import { SignupStepTitleComponent } from '../shared/signup-step-title.component'
 import { SignupSuccessBeforeEmailComponent } from '../shared/signup-success-before-email.component'
 import { SignupService } from '../shared/signup.service'
 import { RegisterStepperComponent } from './register-stepper.component'
-import { RegisterStepAboutComponent } from './steps/register-step-about.component'
-import { RegisterStepChannelComponent } from './steps/register-step-channel.component'
+import { RegisterStepOnboardingComponent } from './steps/register-step-onboarding.component'
 import { RegisterStepTermsComponent } from './steps/register-step-terms.component'
 import { RegisterStepUserComponent } from './steps/register-step-user.component'
 
@@ -23,62 +19,43 @@ import { RegisterStepUserComponent } from './steps/register-step-user.component'
   templateUrl: './register.component.html',
   styleUrls: [ './register.component.scss' ],
   imports: [
-    SignupLabelComponent,
     RegisterStepperComponent,
     CdkStep,
-    SignupStepTitleComponent,
-    RegisterStepAboutComponent,
-    RouterLink,
-    CdkStepperNext,
-    InstanceAboutAccordionComponent,
     RegisterStepTermsComponent,
-    CdkStepperPrevious,
     RegisterStepUserComponent,
-    RegisterStepChannelComponent,
+    RegisterStepOnboardingComponent,
     LoaderComponent,
     SignupSuccessBeforeEmailComponent,
-    AlertComponent
+    AlertComponent,
+    RouterLink
   ]
 })
 export class RegisterComponent implements OnInit {
   private route = inject(ActivatedRoute)
+  private router = inject(Router)
   private authService = inject(AuthService)
   private signupService = inject(SignupService)
-  private server = inject(ServerService)
   private hooks = inject(HooksService)
 
-  readonly lastStep = viewChild<CdkStep>('lastStep')
-  readonly instanceAboutAccordion = viewChild<InstanceAboutAccordionComponent>('instanceAboutAccordion')
+  readonly stepper = viewChild<RegisterStepperComponent>('stepper')
+
+  /** Instance custom page; same path on local, staging, and production. */
+  readonly greyhivePoliciesUrl = '/pages/policies'
 
   signupError: string
   signupSuccess = false
+  signupPending = false
+
+  /** After successful registration, first step is locked so users cannot resubmit. */
+  signupAccountCreated = false
 
   videoUploadDisabled: boolean
   videoQuota: number
 
   formStepTerms: FormGroup
   formStepUser: FormGroup
-  formStepChannel: FormGroup
-
-  aboutHtml = {
-    codeOfConduct: ''
-  }
-
-  instanceInformationPanels = {
-    codeOfConduct: true,
-    terms: true,
-    administrators: false,
-    features: false,
-    moderation: false
-  }
-
-  defaultPreviousStepButtonLabel = $localize`Go to the previous step`
-  defaultNextStepButtonLabel = $localize`Go to the next step`
-  stepUserButtonLabel = this.defaultNextStepButtonLabel
 
   signupDisabled = false
-
-  serverStats: ServerStats
 
   private serverConfig: ServerConfig
 
@@ -109,30 +86,13 @@ export class RegisterComponent implements OnInit {
     this.videoQuota = this.serverConfig.user.videoQuota
     this.videoUploadDisabled = this.videoQuota === 0
 
-    this.stepUserButtonLabel = this.videoUploadDisabled
-      ? $localize`:Button on the registration form to finalize the account and channel creation:Signup`
-      : this.defaultNextStepButtonLabel
-
-    this.server.getServerStats()
-      .subscribe(stats => this.serverStats = stats)
-
     this.hooks.runAction('action:signup.register.init', 'signup')
-  }
-
-  hasSameChannelAndAccountNames () {
-    return this.getUsername() === this.getChannelName()
   }
 
   getUsername () {
     if (!this.formStepUser) return undefined
 
     return this.formStepUser.value['username']
-  }
-
-  getChannelName () {
-    if (!this.formStepChannel) return undefined
-
-    return this.formStepChannel.value['name']
   }
 
   onTermsFormBuilt (form: FormGroup) {
@@ -143,39 +103,19 @@ export class RegisterComponent implements OnInit {
     this.formStepUser = form
   }
 
-  onChannelFormBuilt (form: FormGroup) {
-    this.formStepChannel = form
+  onOnboardingFinished () {
+    this.router.navigate([ '/' ])
   }
 
-  onTermsClick () {
-    this.instanceAboutAccordion().expandTerms()
-  }
-
-  onCodeOfConductClick () {
-    this.instanceAboutAccordion().expandCodeOfConduct()
-  }
-
-  onInstanceAboutAccordionInit (instanceAboutAccordion: InstanceAboutAccordionComponent) {
-    this.aboutHtml = instanceAboutAccordion.aboutHtml
-  }
-
-  skipChannelCreation () {
-    this.formStepChannel.reset()
-    this.lastStep().select()
-
-    this.signup()
-  }
-
-  async signup () {
+  async submitSignupStep () {
     this.signupError = undefined
+
+    if (!this.formStepTerms?.valid || !this.formStepUser?.valid) return
+
+    this.signupPending = true
 
     const termsForm = this.formStepTerms.value
     const userForm = this.formStepUser.value
-    const channelForm = this.formStepChannel?.value
-
-    const channel = this.formStepChannel?.value?.name
-      ? { name: channelForm?.name, displayName: channelForm?.displayName }
-      : undefined
 
     const body = await this.hooks.wrapObject(
       {
@@ -186,7 +126,7 @@ export class RegisterComponent implements OnInit {
 
         registrationReason: termsForm.registrationReason,
 
-        channel
+        channel: undefined
       },
       'signup',
       'filter:api.signup.registration.create.params'
@@ -198,31 +138,37 @@ export class RegisterComponent implements OnInit {
 
     obs.subscribe({
       next: () => {
+        this.signupAccountCreated = true
+
         if (this.requiresEmailVerification || this.requiresApproval) {
+          this.signupPending = false
           this.signupSuccess = true
+          const s = this.stepper()
+          if (s) s.selectedIndex = 1
           return
         }
 
-        // Auto login
-        this.autoLogin(body)
+        this.authService.login({ username: body.username, password: body.password })
+          .subscribe({
+            next: () => {
+              this.signupPending = false
+              const s = this.stepper()
+              if (s) s.selectedIndex = 1
+            },
+
+            error: err => {
+              this.signupPending = false
+              this.signupAccountCreated = false
+              this.signupError = err.message
+            }
+          })
       },
 
       error: err => {
+        this.signupPending = false
+        this.signupAccountCreated = false
         this.signupError = (err.body as PeerTubeProblemDocument)?.detail || err.message
       }
     })
-  }
-
-  private autoLogin (body: UserRegister) {
-    this.authService.login({ username: body.username, password: body.password })
-      .subscribe({
-        next: () => {
-          this.signupSuccess = true
-        },
-
-        error: err => {
-          this.signupError = err.message
-        }
-      })
   }
 }

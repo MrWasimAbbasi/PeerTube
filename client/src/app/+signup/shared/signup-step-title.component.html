@@ -1,5 +1,7 @@
-<div class="step-content-title">
-  <my-signup-mascot [imageName]="mascotImageName()"></my-signup-mascot>
+<div class="step-content-title" [class.step-content-title--no-mascot]="!mascotImageName()">
+  @if (mascotImageName()) {
+    <my-signup-mascot [imageName]="mascotImageName()"></my-signup-mascot>
+  }
 
   <h2>
     <ng-content></ng-content>

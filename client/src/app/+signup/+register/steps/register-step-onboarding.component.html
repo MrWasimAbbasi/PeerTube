@@ -1,0 +1,83 @@
+<div class="onboarding-intro">
+  <h1 class="onboarding-h1" i18n>Welcome to Greyhive.</h1>
+  <p class="onboarding-lead text-muted" i18n>
+    We are glad you're here! Help us get to know you, so we can deliver the best user experience possible.
+  </p>
+</div>
+
+@if (submitError) {
+  <my-alert type="danger" role="alert">{{ submitError }}</my-alert>
+}
+
+<form [formGroup]="form" (ngSubmit)="onSubmit()">
+  <div class="form-group">
+    <label for="onboarding-interests" i18n>Choose your top interests (select up to 5)</label>
+    <div class="form-group-description" i18n>Search and pick up to five categories.</div>
+    <select
+      #interestSelect
+      id="onboarding-interests"
+      class="form-control interests-multi-select"
+      multiple
+    >
+      @for (c of categories; track c.id) {
+        <option [value]="c.id">{{ c.label }}</option>
+      }
+    </select>
+    <div class="interest-count">{{ selectedInterestIds.length }} / {{ maxInterests }}</div>
+  </div>
+
+  <div class="form-group">
+    <label for="persona" i18n>Which best describes you (select one)</label>
+    <select id="persona" class="form-control form-select" formControlName="persona" [ngClass]="{ 'input-error': form.touched && form.controls.persona.invalid }">
+      <option value="" i18n>Select…</option>
+      @for (p of personas; track p) {
+        <option [value]="p">{{ p }}</option>
+      }
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="zip" i18n>Location (ZIP code)</label>
+    <div class="form-group-description" i18n>*This helps us support local dealers and retailers*</div>
+    <input
+      id="zip"
+      type="text"
+      maxlength="5"
+      formControlName="zip"
+      class="form-control"
+      i18n-placeholder
+      placeholder="e.g. 12345"
+      [ngClass]="{ 'input-error': form.touched && form.controls.zip.invalid }"
+      autocomplete="postal-code"
+    />
+  </div>
+
+  <div class="form-group">
+    <label for="ageRange" i18n>Age range</label>
+    <select id="ageRange" class="form-control form-select" formControlName="ageRange" [ngClass]="{ 'input-error': form.touched && form.controls.ageRange.invalid }">
+      <option value="" i18n>Select…</option>
+      @for (a of ageRanges; track a) {
+        <option [value]="a">{{ a }}</option>
+      }
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label class="mb-1" i18n>Gender</label>
+    <div class="gender-row">
+      <label class="gender-option btn btn-outline-secondary">
+        <input type="checkbox" formControlName="genderMale" />
+        <span i18n>Male</span>
+      </label>
+      <label class="gender-option btn btn-outline-secondary">
+        <input type="checkbox" formControlName="genderFemale" />
+        <span i18n>Female</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="step-buttons onboarding-buttons">
+    <button type="submit" class="peertube-button-big primary-button m-1" [disabled]="submitting" i18n>Submit</button>
+    <button type="button" class="peertube-button-big onboarding-skip-button m-1" [disabled]="submitting" (click)="onSkip()" i18n>Skip</button>
+  </div>
+</form>

@@ -33,6 +33,7 @@ export class RegisterStepUserComponent extends FormReactive implements OnInit {
   readonly formBuilt = output<FormGroup>()
 
   minPasswordLengthMessage: string
+  passwordMinLength: number
 
   get instanceHost () {
     return window.location.host
@@ -42,6 +43,7 @@ export class RegisterStepUserComponent extends FormReactive implements OnInit {
     const passwordConstraints = this.serverService.getHTMLConfig().fieldsConstraints.users.password
     const passwordValidator = getUserNewPasswordValidator(passwordConstraints.minLength, passwordConstraints.maxLength)
 
+    this.passwordMinLength = passwordConstraints.minLength
     this.minPasswordLengthMessage = passwordValidator.MESSAGES.minlength
 
     this.buildForm({
