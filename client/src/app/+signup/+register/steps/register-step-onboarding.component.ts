@@ -8,6 +8,7 @@ import {
   OnDestroy,
   OnInit,
   inject,
+  input,
   output,
   viewChild
 } from '@angular/core'
@@ -53,6 +54,12 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
 
   readonly complete = output<void>()
   readonly skip = output<void>()
+
+  /**
+   * When set, POST includes username/password (and optional registrationId) so the plugin
+   * can save onboarding before OAuth login exists (email verification or approval signup).
+   */
+  readonly postAuth = input<{ username: string, password: string, registrationId?: number } | null>(null)
 
   categories: VideoConstant<number>[] = []
 
@@ -175,14 +182,22 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
 
     this.submitting = true
     try {
-      await firstValueFrom(this.http.post(RegisterStepOnboardingComponent.PLUGIN_ONBOARDING_PATH, {
+      const pa = this.postAuth()
+      const payload: Record<string, unknown> = {
         interestIds: this.selectedInterestIds,
         persona,
         zip,
         ageRange,
         genderMale,
         genderFemale
-      }))
+      }
+      if (pa) {
+        payload.username = pa.username
+        payload.password = pa.password
+        if (pa.registrationId != null) payload.registrationId = pa.registrationId
+      }
+
+      await firstValueFrom(this.http.post(RegisterStepOnboardingComponent.PLUGIN_ONBOARDING_PATH, payload))
       this.complete.emit()
     } catch (err: any) {
       this.submitError = err?.error?.error || err?.message || $localize`Could not save your answers.`

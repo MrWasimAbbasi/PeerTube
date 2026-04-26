@@ -7,7 +7,7 @@
   } @else {
     <div class="register-content register-content-greyhive-flow">
       <my-register-stepper #stepper [linear]="false">
-        <cdk-step i18n-label label="Sign up" [editable]="!signupAccountCreated && !signupSuccess">
+        <cdk-step i18n-label label="Sign up" [editable]="!signupAccountCreated">
           <div class="greyhive-signup-step-body">
           @if (!signupPending) {
             <div class="signup-page-heading">
@@ -62,12 +62,13 @@
 
         <cdk-step i18n-label label="Continue" [editable]="true">
           <div class="greyhive-signup-step-two-body">
-            @if (signupSuccess) {
+            @if (showPostSignupNotice) {
               <my-signup-success-before-email
                 [requiresEmailVerification]="requiresEmailVerification" [requiresApproval]="requiresApproval" [instanceName]="instanceName"
               ></my-signup-success-before-email>
             } @else {
               <my-register-step-onboarding
+                [postAuth]="pendingOnboardingAuth"
                 (complete)="onOnboardingFinished()"
                 (skip)="onOnboardingFinished()"
               ></my-register-step-onboarding>

@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { AuthService } from '@app/core'
 import { HooksService } from '@app/core/plugins/hooks.service'
 import { AlertComponent } from '@app/shared/shared-main/common/alert.component'
-import { PeerTubeProblemDocument, ServerConfig } from '@peertube/peertube-models'
+import { PeerTubeProblemDocument, ServerConfig, UserRegistration } from '@peertube/peertube-models'
 import { LoaderComponent } from '../../shared/shared-main/common/loader.component'
 import { SignupSuccessBeforeEmailComponent } from '../shared/signup-success-before-email.component'
 import { SignupService } from '../shared/signup.service'
@@ -43,11 +43,22 @@ export class RegisterComponent implements OnInit {
   readonly greyhivePoliciesUrl = '/pages/policies'
 
   signupError: string
-  signupSuccess = false
   signupPending = false
 
   /** After successful registration, first step is locked so users cannot resubmit. */
   signupAccountCreated = false
+
+  /**
+   * After onboarding (or skip), show verify-email / approval message instead of onboarding.
+   * Not used when instance logs the user in immediately (then we redirect home).
+   */
+  showPostSignupNotice = false
+
+  /**
+   * Lets the onboarding plugin save answers when the user is not yet logged in
+   * (email verification or moderator approval). Cleared after onboarding step ends.
+   */
+  pendingOnboardingAuth: { username: string, password: string, registrationId?: number } | null = null
 
   videoUploadDisabled: boolean
   videoQuota: number
@@ -104,6 +115,13 @@ export class RegisterComponent implements OnInit {
   }
 
   onOnboardingFinished () {
+    this.pendingOnboardingAuth = null
+
+    if (this.requiresEmailVerification || this.requiresApproval) {
+      this.showPostSignupNotice = true
+      return
+    }
+
     this.router.navigate([ '/' ])
   }
 
@@ -137,12 +155,18 @@ export class RegisterComponent implements OnInit {
       : this.signupService.directSignup(body)
 
     obs.subscribe({
-      next: () => {
+      next: (registrationResult: UserRegistration | null | undefined) => {
         this.signupAccountCreated = true
 
         if (this.requiresEmailVerification || this.requiresApproval) {
+          this.pendingOnboardingAuth = {
+            username: body.username,
+            password: body.password,
+            registrationId: this.requiresApproval && registrationResult && typeof registrationResult.id === 'number'
+              ? registrationResult.id
+              : undefined
+          }
           this.signupPending = false
-          this.signupSuccess = true
           const s = this.stepper()
           if (s) s.selectedIndex = 1
           return
@@ -151,12 +175,14 @@ export class RegisterComponent implements OnInit {
         this.authService.login({ username: body.username, password: body.password })
           .subscribe({
             next: () => {
+              this.pendingOnboardingAuth = null
               this.signupPending = false
               const s = this.stepper()
               if (s) s.selectedIndex = 1
             },
 
             error: err => {
+              this.pendingOnboardingAuth = null
               this.signupPending = false
               this.signupAccountCreated = false
               this.signupError = err.message
@@ -165,6 +191,7 @@ export class RegisterComponent implements OnInit {
       },
 
       error: err => {
+        this.pendingOnboardingAuth = null
         this.signupPending = false
         this.signupAccountCreated = false
         this.signupError = (err.body as PeerTubeProblemDocument)?.detail || err.message
