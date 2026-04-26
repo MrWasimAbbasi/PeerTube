@@ -83,9 +83,25 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
 
   private select2Bound = false
 
-  /** PeerTube plugin URLs use the short plugin name (without peertube-plugin- prefix). */
-  private static readonly PLUGIN_ONBOARDING_PATH =
-    environment.apiUrl + '/plugins/greyhive-signup/router/onboarding'
+  /** Must match `package.json` "name" of the server plugin. */
+  private static readonly GREYHIVE_SIGNUP_PLUGIN_NPM = 'peertube-plugin-greyhive-signup'
+
+  /**
+   * Prefer `/plugins/:name/:version/router/...` (see PeerTube `plugins.ts` + `getBaseRouterRoute`).
+   * If the plugin failed to register, it may be missing from HTML config — fall back to unversioned URL.
+   */
+  private resolveOnboardingPostUrl (): string {
+    const registered = this.server.getHTMLConfig()?.plugin?.registered
+    const plugin = registered?.find(p =>
+      p.npmName === RegisterStepOnboardingComponent.GREYHIVE_SIGNUP_PLUGIN_NPM ||
+      p.name === 'greyhive-signup'
+    )
+    if (plugin?.name && plugin?.version) {
+      return `${environment.apiUrl}/plugins/${plugin.name}/${plugin.version}/router/onboarding`
+    }
+
+    return `${environment.apiUrl}/plugins/greyhive-signup/router/onboarding`
+  }
 
   ngOnInit () {
     this.server.getVideoCategories()
@@ -180,6 +196,8 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
       return
     }
 
+    const onboardingUrl = this.resolveOnboardingPostUrl()
+
     this.submitting = true
     try {
       const pa = this.postAuth()
@@ -197,10 +215,15 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
         if (pa.registrationId != null) payload.registrationId = pa.registrationId
       }
 
-      await firstValueFrom(this.http.post(RegisterStepOnboardingComponent.PLUGIN_ONBOARDING_PATH, payload))
+      await firstValueFrom(this.http.post(onboardingUrl, payload))
       this.complete.emit()
     } catch (err: any) {
-      this.submitError = err?.error?.error || err?.message || $localize`Could not save your answers.`
+      const body = err?.error
+      this.submitError =
+        (typeof body?.error === 'string' ? body.error : undefined) ||
+        (typeof body?.detail === 'string' ? body.detail : undefined) ||
+        err?.message ||
+        $localize`Could not save your answers.`
     } finally {
       this.submitting = false
     }
