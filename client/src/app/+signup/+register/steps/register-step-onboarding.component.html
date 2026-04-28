@@ -77,6 +77,9 @@
   </div>
 
   <div class="step-buttons onboarding-buttons">
+    @if (recaptchaEnabled) {
+      <div class="form-group-description" i18n>This form is protected by reCAPTCHA.</div>
+    }
     <button type="submit" class="peertube-button-big primary-button m-1" [disabled]="submitting" i18n>Submit</button>
     <button type="button" class="peertube-button-big onboarding-skip-button m-1" [disabled]="submitting" (click)="onSkip()" i18n>Skip</button>
   </div>

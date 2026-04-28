@@ -85,13 +85,74 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
 
   /** Core API route (not plugin router), stable across environments. */
   private static readonly ONBOARDING_API_URL = `${environment.apiUrl}/api/v1/users/onboarding`
+  /** Reuse contact-form public settings API for captcha availability/key. */
+  private static readonly CONTACT_FORM_SETTINGS_URL = `${environment.apiUrl}/plugins/contact-form/router/public/settings`
+
+  recaptchaEnabled = false
+  private recaptchaSiteKey = ''
+  private recaptchaScriptLoaded = false
 
   ngOnInit () {
+    this.loadRecaptchaSettings()
+
     this.server.getVideoCategories()
       .subscribe(cats => {
         this.categories = cats
         setTimeout(() => this.initOrRefreshSelect2(), 0)
       })
+  }
+
+  private async loadRecaptchaSettings () {
+    try {
+      const response = await firstValueFrom(this.http.get<{ recaptchaSiteKey?: string }>(
+        RegisterStepOnboardingComponent.CONTACT_FORM_SETTINGS_URL
+      ))
+      this.recaptchaSiteKey = String(response?.recaptchaSiteKey || '').trim()
+      this.recaptchaEnabled = this.recaptchaSiteKey.length > 0
+
+      if (this.recaptchaEnabled && this.recaptchaSiteKey) {
+        await this.loadRecaptchaScript(this.recaptchaSiteKey)
+      }
+    } catch {
+      // Fail open: onboarding should still work when captcha is disabled/not configured.
+      this.recaptchaEnabled = false
+      this.recaptchaSiteKey = ''
+    }
+  }
+
+  private loadRecaptchaScript (siteKey: string): Promise<void> {
+    if (this.recaptchaScriptLoaded) return Promise.resolve()
+
+    const existing = document.querySelector<HTMLScriptElement>('script[data-greyhive-signup-recaptcha="true"]')
+    if (existing) {
+      this.recaptchaScriptLoaded = true
+      return Promise.resolve()
+    }
+
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.src = `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`
+      script.async = true
+      script.defer = true
+      script.dataset.greyhiveSignupRecaptcha = 'true'
+      script.onload = () => {
+        this.recaptchaScriptLoaded = true
+        resolve()
+      }
+      script.onerror = () => reject(new Error('reCAPTCHA script failed to load'))
+      document.head.appendChild(script)
+    })
+  }
+
+  private async buildRecaptchaToken (): Promise<string> {
+    if (!this.recaptchaEnabled || !this.recaptchaSiteKey) return ''
+
+    const grecaptcha = (window as any).grecaptcha
+    if (!grecaptcha?.execute) {
+      throw new Error($localize`reCAPTCHA is not ready. Please try again.`)
+    }
+
+    return grecaptcha.execute(this.recaptchaSiteKey, { action: 'signup_onboarding' })
   }
 
   ngAfterViewInit () {
@@ -190,6 +251,8 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
         genderMale,
         genderFemale
       }
+      const recaptchaToken = await this.buildRecaptchaToken()
+      if (recaptchaToken) payload.recaptchaToken = recaptchaToken
       if (pa) {
         payload.username = pa.username
         payload.password = pa.password

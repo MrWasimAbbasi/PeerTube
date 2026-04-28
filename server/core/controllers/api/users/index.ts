@@ -1,5 +1,5 @@
 import { pick } from '@peertube/peertube-core-utils'
-import { HttpStatusCode, UserCreate, UserCreateResult, UserRight, UserUpdate } from '@peertube/peertube-models'
+import { HttpStatusCode, PluginType, UserCreate, UserCreateResult, UserRight, UserUpdate } from '@peertube/peertube-models'
 import { tokensRouter } from '@server/controllers/api/users/token.js'
 import { getResetPasswordUrl } from '@server/lib/client-urls.js'
 import { Hooks } from '@server/lib/plugins/hooks.js'
@@ -37,6 +37,7 @@ import {
   usersBlockToggleValidator,
   usersResetPasswordValidator
 } from '../../../middlewares/validators/index.js'
+import { PluginModel } from '../../../models/server/plugin.js'
 import { UserModel } from '../../../models/user/user.js'
 import { emailVerificationRouter } from './email-verification.js'
 import { meRouter } from './me.js'
@@ -353,11 +354,17 @@ type OnboardingBody = {
   username?: string
   password?: string
   registrationId?: number
+  recaptchaToken?: string
 }
 
 const REGISTRATION_STATE_PENDING = 1
 let onboardingTableReady: Promise<void>
 let onboardingRegistrationTableReady: Promise<void>
+
+type RecaptchaConfig = {
+  siteKey: string
+  secretKey: string
+}
 
 function validateOnboardingBody (body: OnboardingBody): { error?: string, data?: Required<Pick<OnboardingBody, 'interestIds' | 'persona' | 'zip' | 'ageRange' | 'genderMale' | 'genderFemale'>> } {
   const interestIds = body.interestIds
@@ -442,6 +449,50 @@ async function ensureOnboardingTables () {
   await onboardingRegistrationTableReady
 }
 
+async function getSignupRecaptchaConfig (): Promise<RecaptchaConfig> {
+  const plugin = await PluginModel.findOne({
+    attributes: [ 'settings', 'storage' ],
+    where: {
+      name: 'contact-form',
+      type: PluginType.PLUGIN,
+      enabled: true,
+      uninstalled: false
+    }
+  })
+
+  const fromStorage = plugin?.storage?.['contact-form-settings']
+  const siteKey = String(
+    fromStorage?.recaptchaSiteKey ||
+    plugin?.settings?.['contact-recaptcha-site-key'] ||
+    ''
+  ).trim()
+  const secretKey = String(
+    fromStorage?.recaptchaSecretKey ||
+    plugin?.settings?.['contact-recaptcha-secret-key'] ||
+    ''
+  ).trim()
+
+  return { siteKey, secretKey }
+}
+
+async function verifyRecaptchaToken (options: { token: string, secret: string, remoteIp?: string }): Promise<boolean> {
+  const params = new URLSearchParams()
+  params.set('secret', options.secret)
+  params.set('response', options.token)
+  if (options.remoteIp) params.set('remoteip', options.remoteIp)
+
+  const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params.toString()
+  })
+
+  if (!response.ok) return false
+
+  const data = await response.json().catch(() => ({} as any))
+  return data?.success === true
+}
+
 async function saveSignupOnboarding (req: express.Request, res: express.Response) {
   const validated = validateOnboardingBody(req.body || {})
   if (validated.error) {
@@ -449,8 +500,21 @@ async function saveSignupOnboarding (req: express.Request, res: express.Response
   }
 
   await ensureOnboardingTables()
-
   const body: OnboardingBody = req.body || {}
+
+  const recaptcha = await getSignupRecaptchaConfig()
+  if (recaptcha.siteKey && recaptcha.secretKey) {
+    const recaptchaToken = typeof body.recaptchaToken === 'string' ? body.recaptchaToken.trim() : ''
+    if (!recaptchaToken) {
+      return res.status(HttpStatusCode.BAD_REQUEST_400).json({ error: 'recaptcha_required' })
+    }
+
+    const remoteIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').slice(0, 100)
+    const ok = await verifyRecaptchaToken({ token: recaptchaToken, secret: recaptcha.secretKey, remoteIp })
+    if (!ok) {
+      return res.status(HttpStatusCode.BAD_REQUEST_400).json({ error: 'recaptcha_failed' })
+    }
+  }
   const userAuthed = res.locals.oauth?.token?.User
   const username = typeof body.username === 'string' ? body.username.trim() : ''
   const password = typeof body.password === 'string' ? body.password : ''
