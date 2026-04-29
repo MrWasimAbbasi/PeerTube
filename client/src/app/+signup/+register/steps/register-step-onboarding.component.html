@@ -63,14 +63,14 @@
   </div>
 
   <div class="form-group">
-    <label class="mb-1" i18n>Gender</label>
-    <div class="gender-row">
+    <label class="mb-1" i18n>Gender (select one)</label>
+    <div class="gender-row" [ngClass]="{ 'input-error': form.touched && form.controls.gender.invalid }">
       <label class="gender-option btn btn-outline-secondary">
-        <input type="checkbox" formControlName="genderMale" />
+        <input type="radio" formControlName="gender" value="male" />
         <span i18n>Male</span>
       </label>
       <label class="gender-option btn btn-outline-secondary">
-        <input type="checkbox" formControlName="genderFemale" />
+        <input type="radio" formControlName="gender" value="female" />
         <span i18n>Female</span>
       </label>
     </div>

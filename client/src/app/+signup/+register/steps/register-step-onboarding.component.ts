@@ -70,8 +70,7 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
     persona: [ '', Validators.required ],
     zip: [ '', [ Validators.required, Validators.maxLength(5), Validators.pattern(/^\d{1,5}$/) ] ],
     ageRange: [ '', Validators.required ],
-    genderMale: [ false ],
-    genderFemale: [ false ]
+    gender: [ '' as '' | 'male' | 'female', Validators.required ]
   })
 
   selectedInterestIds: number[] = []
@@ -234,11 +233,9 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
       return
     }
 
-    const { persona, zip, ageRange, genderMale, genderFemale } = this.form.getRawValue()
-    if (!genderMale && !genderFemale) {
-      this.submitError = $localize`Please select Male and/or Female.`
-      return
-    }
+    const { persona, zip, ageRange, gender } = this.form.getRawValue()
+    const genderMale = gender === 'male'
+    const genderFemale = gender === 'female'
 
     this.submitting = true
     try {

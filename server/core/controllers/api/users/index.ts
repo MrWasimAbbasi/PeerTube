@@ -52,6 +52,11 @@ import { twoFactorRouter } from './two-factor.js'
 import { userExportsRouter } from './user-exports.js'
 import { userImportRouter } from './user-imports.js'
 import { retryTransactionWrapper } from '@server/helpers/database-utils.js'
+import {
+  loadRegistrationIdentityForGhl,
+  loadUserIdentityForGhl,
+  pushPeerTubeSignupToGhl
+} from '@server/lib/ghl-signup-sync.js'
 import { QueryTypes } from 'sequelize'
 
 const auditLogger = auditLoggerFactory('users')
@@ -389,6 +394,9 @@ function validateOnboardingBody (body: OnboardingBody): { error?: string, data?:
   if (!ageRange) {
     return { error: 'Age range is required.' }
   }
+  if (genderMale && genderFemale) {
+    return { error: 'Select only one gender.' }
+  }
   if (!genderMale && !genderFemale) {
     return { error: 'Gender selection is required.' }
   }
@@ -521,7 +529,7 @@ async function saveSignupOnboarding (req: express.Request, res: express.Response
   const registrationId = body.registrationId != null ? parseInt(String(body.registrationId), 10) : NaN
 
   let userId: number = userAuthed?.id
-  let pendingRegistrationId: number
+  let pendingRegistrationId: number | undefined
 
   if (!userId) {
     if (!password) {
@@ -619,6 +627,51 @@ async function saveSignupOnboarding (req: express.Request, res: express.Response
       }
     )
   }
+
+  const onboardingSnapshot = { interestIds, persona, zip, ageRange, genderMale, genderFemale }
+
+  void (async () => {
+    try {
+      if (pendingRegistrationId != null) {
+        const row = await loadRegistrationIdentityForGhl(pendingRegistrationId)
+        if (!row?.email || !row.username) return
+
+        const channel = (row.channelHandle || row.channelDisplayName)
+          ? {
+            name: String(row.channelHandle || row.username),
+            displayName: String(row.channelDisplayName || row.channelHandle || row.username)
+          }
+          : null
+
+        await pushPeerTubeSignupToGhl({
+          email: row.email,
+          username: row.username,
+          displayName: row.displayName || null,
+          registrationReason: row.registrationReason || null,
+          channel,
+          onboarding: onboardingSnapshot,
+          event: 'onboarding_complete'
+        })
+
+        return
+      }
+
+      const row = await loadUserIdentityForGhl(userId)
+      if (!row?.email || !row.username) return
+
+      await pushPeerTubeSignupToGhl({
+        email: row.email,
+        username: row.username,
+        displayName: row.displayName || null,
+        registrationReason: null,
+        channel: null,
+        onboarding: onboardingSnapshot,
+        event: 'onboarding_complete'
+      })
+    } catch (err) {
+      logger.warn('GoHighLevel onboarding sync failed (ignored).', { err })
+    }
+  })()
 
   return res.status(HttpStatusCode.NO_CONTENT_204).end()
 }

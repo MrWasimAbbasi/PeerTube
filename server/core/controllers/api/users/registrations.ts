@@ -8,6 +8,7 @@ import {
   UserRight
 } from '@peertube/peertube-models'
 import { Emailer } from '@server/lib/emailer.js'
+import { pushPeerTubeSignupToGhl } from '@server/lib/ghl-signup-sync.js'
 import { Hooks } from '@server/lib/plugins/hooks.js'
 import { UserRegistrationModel } from '@server/models/user/user-registration.js'
 import express from 'express'
@@ -259,6 +260,16 @@ async function registerUser (req: express.Request, res: express.Response) {
   Notifier.Instance.notifyOnNewDirectRegistration(user)
 
   Hooks.runAction('action:api.user.registered', { body, user, account, videoChannel, req, res })
+
+  void pushPeerTubeSignupToGhl({
+    email: user.email,
+    username: user.username,
+    displayName: body.displayName || null,
+    registrationReason: null,
+    channel: body.channel || null,
+    onboarding: null,
+    event: 'direct_register'
+  })
 
   return res.sendStatus(HttpStatusCode.NO_CONTENT_204)
 }
