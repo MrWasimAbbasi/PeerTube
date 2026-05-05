@@ -38,6 +38,8 @@ RUN if [ "${ALREADY_BUILT}" = 0 ]; then \
   fi; \
   rm -rf ./node_modules ./client/node_modules ./client/.angular \
   && npm run install-node-dependencies -- --production \
+  # bcrypt runtime requires node-gyp-build; install at workspace root for pnpm monorepo.
+  && pnpm add -w node-gyp-build@4.8.4 --prod \
   && pnpm store prune
 
 USER root
