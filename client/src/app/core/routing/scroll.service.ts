@@ -99,7 +99,10 @@ export class ScrollService {
       if (this.resetScroll) {
         debugLogger('Reset scroll.', { e, resetScroll: this.resetScroll })
 
-        return this.viewportScroller.scrollToPosition([ 0, 0 ])
+        // Defer so the outlet has painted (iOS Safari often leaves a stale offset if this runs too early).
+        setTimeout(() => this.viewportScroller.scrollToPosition([ 0, 0 ]))
+
+        return
       }
     })
 

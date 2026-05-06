@@ -166,10 +166,13 @@ export class VideoOverviewComponent implements OnInit, OnDestroy, AfterViewCheck
               : value.videos[0].byVideoChannel
 
             this.objects.push({
-              buttonLabel: $localize`Browse ${channelName} channel`,
+              buttonLabel: $localize`Search "${channelName}" channels`,
               label: channelName,
-              routerLink: [ '/c', value.videos[0].byVideoChannel ],
-              queryParams: {},
+              routerLink: [ '/search' ],
+              queryParams: {
+                search: value.videos[0].byVideoChannel,
+                resultType: 'channels'
+              },
               videos: value.videos,
               channel: value.channel,
               type: $localize`channel`

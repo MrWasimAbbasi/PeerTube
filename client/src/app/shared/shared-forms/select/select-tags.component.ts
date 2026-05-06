@@ -18,6 +18,7 @@ import { ChipsModule } from 'primeng/chips'
 export class SelectTagsComponent implements OnInit, ControlValueAccessor {
   readonly inputId = input.required<string>()
   readonly availableItems = input<string[]>([])
+  readonly restrictToAvailable = input<boolean>(false)
   readonly selectedItems = model<string[]>([])
   readonly placeholder = model($localize`Enter a new tag`)
 
@@ -48,6 +49,14 @@ export class SelectTagsComponent implements OnInit, ControlValueAccessor {
   }
 
   onModelChange () {
-    this.propagateChange(this.selectedItems())
+    let selected = this.selectedItems() || []
+
+    if (this.restrictToAvailable()) {
+      const allowed = new Set((this.availableItems() || []).map(t => String(t).trim().toLowerCase()).filter(Boolean))
+      selected = selected.filter(t => allowed.has(String(t).trim().toLowerCase()))
+      this.selectedItems.set(selected)
+    }
+
+    this.propagateChange(selected)
   }
 }

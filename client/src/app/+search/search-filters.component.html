@@ -190,7 +190,28 @@
           <button type="button" i18n class="reset-button reset-button-small" (click)="resetField('tagsAllOf')">Reset</button>
         }
 
-        <my-select-tags name="tagsAllOf" inputId="tagsAllOf" [(ngModel)]="advancedSearch().tagsAllOf"></my-select-tags>
+        @if (restrictTagsToConfiguredList) {
+          <my-select-checkbox
+            name="tagsAllOfSelect"
+            inputId="tagsAllOf"
+            [availableItems]="discoverTagOptions"
+            [showToggleAll]="false"
+            [showClear]="true"
+            [virtualScroll]="true"
+            [selectedItemsLabel]="'tags selected'"
+            [ngModelOptions]="{ standalone: true }"
+            [ngModel]="advancedSearch().tagsAllOf || []"
+            (ngModelChange)="setTagsField('tagsAllOf', $event)"
+          ></my-select-checkbox>
+        } @else {
+          <my-select-tags
+            name="tagsAllOf"
+            inputId="tagsAllOf"
+            [availableItems]="discoverTags"
+            [restrictToAvailable]="restrictTagsToConfiguredList"
+            [(ngModel)]="advancedSearch().tagsAllOf"
+          ></my-select-tags>
+        }
       </div>
 
       <div class="form-group">
@@ -200,22 +221,28 @@
           <button type="button" i18n class="reset-button reset-button-small" (click)="resetField('tagsOneOf')">Reset</button>
         }
 
-        <my-select-tags name="tagsOneOf" inputId="tagsOneOf" [(ngModel)]="advancedSearch().tagsOneOf"></my-select-tags>
-      </div>
-
-      <div class="form-group">
-        <label i18n for="host">PeerTube instance host</label>
-
-        <input
-          (change)="onDurationOrPublishedUpdated()"
-          (keydown.enter)="$event.preventDefault()"
-          type="text"
-          id="host"
-          name="host"
-          placeholder="example.com"
-          [(ngModel)]="advancedSearch().host"
-          class="form-control"
-        >
+        @if (restrictTagsToConfiguredList) {
+          <my-select-checkbox
+            name="tagsOneOfSelect"
+            inputId="tagsOneOf"
+            [availableItems]="discoverTagOptions"
+            [showToggleAll]="false"
+            [showClear]="true"
+            [virtualScroll]="true"
+            [selectedItemsLabel]="'tags selected'"
+            [ngModelOptions]="{ standalone: true }"
+            [ngModel]="advancedSearch().tagsOneOf || []"
+            (ngModelChange)="setTagsField('tagsOneOf', $event)"
+          ></my-select-checkbox>
+        } @else {
+          <my-select-tags
+            name="tagsOneOf"
+            inputId="tagsOneOf"
+            [availableItems]="discoverTags"
+            [restrictToAvailable]="restrictTagsToConfiguredList"
+            [(ngModel)]="advancedSearch().tagsOneOf"
+          ></my-select-tags>
+        }
       </div>
 
       <div class="form-group" role="radiogroup">

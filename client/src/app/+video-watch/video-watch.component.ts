@@ -581,6 +581,8 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
     const videoState = this.video.state.id
     if (videoState === VideoState.LIVE_ENDED || videoState === VideoState.WAITING_FOR_LIVE) {
       this.updatePlayerOnNoLive({ hasPlayed: false })
+      this.scrollWatchPageToTopAfterLayout()
+
       return
     }
 
@@ -641,6 +643,18 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
         playlistPosition: this.playlistPosition,
         videojs,
         video: this.video
+      })
+
+      this.scrollWatchPageToTopAfterLayout()
+    })
+  }
+
+  /** After route change + player mount, iOS often keeps a stale scroll offset until layout settles. */
+  private scrollWatchPageToTopAfterLayout () {
+    this.zone.run(() => {
+      scrollToTop()
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => scrollToTop())
       })
     })
   }
