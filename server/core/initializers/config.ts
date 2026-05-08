@@ -836,6 +836,10 @@ const CONFIG = {
 
         get PROXIES () {
           return config.get<string[]>('import.videos.http.proxies')
+        },
+
+        get YOUTUBE_DL_ADDITIONAL_ARGS () {
+          return config.get<string[]>('import.videos.http.youtube_dl_additional_args') ?? []
         }
       },
       TORRENT: {

@@ -1,5 +1,6 @@
 import { Route, Routes, UrlSegment } from '@angular/router'
 import { configRoutes } from '@app/+admin/config'
+import { httpImportProxyCookiesRoutes } from '@app/+admin/http-import-proxy-cookies/http-import-proxy-cookies.routes'
 import { moderationRoutes } from '@app/+admin/moderation/moderation.routes'
 import { pluginsRoutes } from '@app/+admin/plugins/plugins.routes'
 import { DebugService, JobService, LogsService, RunnerService, systemRoutes } from '@app/+admin/system'
@@ -133,6 +134,12 @@ export default [
   },
 
   {
+    path: 'http-import-proxy-cookies',
+    pathMatch: 'prefix',
+    redirectTo: baseSettingsPathRedirect
+  },
+
+  {
     ...commonConfig,
 
     path: 'settings',
@@ -151,6 +158,7 @@ export default [
       },
 
       ...configRoutes,
+      ...httpImportProxyCookiesRoutes,
       ...followsRoutes,
       ...systemRoutes,
       ...pluginsRoutes

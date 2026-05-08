@@ -848,6 +848,13 @@ import:
       proxies:
 #        - "https://username:password@example.com:8888"
 
+      # Extra yt-dlp flags for every HTTP import (metadata, download, subtitles). Example:
+      #   youtube_dl_additional_args:
+      #     - '--cookies'
+      #     - '/absolute/path/to/cookies.txt'
+      # Relative paths after --cookies are resolved from the PeerTube application root.
+      youtube_dl_additional_args: []
+
     # Magnet URI or torrent file (use classic TCP/UDP/WebSeed to download the file)
     torrent:
       # We recommend to only enable magnet URI/torrent import if you trust your users
