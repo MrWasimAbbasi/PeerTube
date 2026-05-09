@@ -1,13 +1,15 @@
 import { CommonModule } from '@angular/common'
 import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, inject, viewChild } from '@angular/core'
+import { HttpClient } from '@angular/common/http'
 import { RouterLink } from '@angular/router'
 import { DisableForReuseHook, Notifier, PeerTubeRouterService, ServerService, User, UserService } from '@app/core'
 import { ActorAvatarComponent, ActorAvatarInput } from '@app/shared/shared-actor-image/actor-avatar.component'
 import { ButtonComponent } from '@app/shared/shared-main/buttons/button.component'
+import { VideoService } from '@app/shared/shared-main/video/video.service'
 import { InfiniteScrollerDirective } from '@app/shared/shared-main/common/infinite-scroller.directive'
 import { Video } from '@app/shared/shared-main/video/video.model'
 import { VideoMiniatureComponent } from '@app/shared/shared-video-miniature/video-miniature.component'
-import { Subject, Subscription, switchMap } from 'rxjs'
+import { Subject, Subscription, firstValueFrom, switchMap } from 'rxjs'
 import { OverviewService } from './overview.service'
 
 @Component({
@@ -25,8 +27,10 @@ import { OverviewService } from './overview.service'
 })
 export class VideoOverviewComponent implements OnInit, OnDestroy, AfterViewChecked, DisableForReuseHook {
   private notifier = inject(Notifier)
+  private http = inject(HttpClient)
   private userService = inject(UserService)
   private overviewService = inject(OverviewService)
+  private videosService = inject(VideoService)
   private cd = inject(ChangeDetectorRef)
   private server = inject(ServerService)
   private peertubeRouter = inject(PeerTubeRouterService)
@@ -50,6 +54,7 @@ export class VideoOverviewComponent implements OnInit, OnDestroy, AfterViewCheck
 
     queryParams: Record<string, any>
     routerLink: string[]
+    buttonUrl?: string
   }[] = []
 
   quickAccessLinks: typeof this.objects = []
@@ -68,7 +73,11 @@ export class VideoOverviewComponent implements OnInit, OnDestroy, AfterViewCheck
   private userSub: Subscription
 
   ngOnInit () {
-    this.loadMoreResults()
+    this.loadPluginSections()
+      .then(loaded => {
+        if (!loaded) this.loadMoreResults()
+      })
+      .catch(() => this.loadMoreResults())
 
     this.userService.getAnonymousOrLoggedUser()
       .subscribe(user => this.userMiniature = user)
@@ -166,13 +175,10 @@ export class VideoOverviewComponent implements OnInit, OnDestroy, AfterViewCheck
               : value.videos[0].byVideoChannel
 
             this.objects.push({
-              buttonLabel: $localize`Search "${channelName}" channels`,
+              buttonLabel: $localize`Browse "${channelName}" channel`,
               label: channelName,
-              routerLink: [ '/search' ],
-              queryParams: {
-                search: value.videos[0].byVideoChannel,
-                resultType: 'channels'
-              },
+              routerLink: [ '/c', value.videos[0].byVideoChannel, 'videos' ],
+              queryParams: {},
               videos: value.videos,
               channel: value.channel,
               type: $localize`channel`
@@ -188,5 +194,41 @@ export class VideoOverviewComponent implements OnInit, OnDestroy, AfterViewCheck
           this.isLoading = false
         }
       })
+  }
+
+  private async loadPluginSections () {
+    const endpoint = '/plugins/discover-page/router/public/sections'
+    const payload = await firstValueFrom(this.http.get<any>(endpoint))
+    if (!payload?.enabled || !Array.isArray(payload.sections) || payload.sections.length === 0) return false
+
+    this.loaded = true
+    this.lastWasEmpty = true
+    this.currentPage = this.maxPage
+    const built = []
+    for (const section of payload.sections) {
+      const rawVideos = Array.isArray(section?.videos) ? section.videos : []
+      if (rawVideos.length === 0) continue
+
+      const extracted = await firstValueFrom(this.videosService.extractVideos({ total: 0, data: rawVideos }))
+      if (!Array.isArray(extracted?.data) || extracted.data.length === 0) continue
+
+      built.push({
+        buttonLabel: String(section.buttonLabel || ''),
+        buttonUrl: String(section.buttonUrl || ''),
+        label: String(section.title || ''),
+        routerLink: [ '/videos/overview' ],
+        queryParams: {},
+        videos: extracted.data,
+        type: String(section.type || '')
+      })
+    }
+
+    this.objects = built
+
+    this.quickAccessLinks = this.objects.map(o => o)
+    this.checkQuickAccessOverflow = true
+    this.onDataSubject.next({ sections: this.objects })
+    this.notResults = this.objects.length === 0
+    return true
   }
 }

@@ -3,11 +3,7 @@ import { FormsModule } from '@angular/forms'
 import { ServerService } from '@app/core'
 import { AdvancedSearch } from '@app/shared/shared-search/advanced-search.model'
 import { HTMLServerConfig, VideoConstant } from '@peertube/peertube-models'
-import { HttpClient } from '@angular/common/http'
 import { SelectTagsComponent } from '../shared/shared-forms/select/select-tags.component'
-import { SelectCheckboxComponent } from '../shared/shared-forms/select/select-checkbox.component'
-import { environment } from '../../environments/environment'
-import { SelectOptionsItem } from '../../types/select-options-item.model'
 
 type FormOption = { id: string, label: string }
 
@@ -15,21 +11,15 @@ type FormOption = { id: string, label: string }
   selector: 'my-search-filters',
   styleUrls: [ './search-filters.component.scss' ],
   templateUrl: './search-filters.component.html',
-  imports: [ FormsModule, SelectTagsComponent, SelectCheckboxComponent ]
+  imports: [ FormsModule, SelectTagsComponent ]
 })
 export class SearchFiltersComponent implements OnInit {
   private serverService = inject(ServerService)
-  private http = inject(HttpClient)
 
   advancedSearch = input<AdvancedSearch>(new AdvancedSearch())
   filtered = output<AdvancedSearch>()
 
   videoCategories: VideoConstant<number>[] = []
-  discoverCategoryIds: number[] = []
-  discoverTags: string[] = []
-  discoverTagOptions: SelectOptionsItem[] = []
-  useCuratedDiscoverFilters = false
-  restrictTagsToConfiguredList = false
   videoLicences: VideoConstant<number>[] = []
   videoLanguages: VideoConstant<string>[] = []
 
@@ -99,23 +89,9 @@ export class SearchFiltersComponent implements OnInit {
   ngOnInit () {
     this.serverConfig = this.serverService.getHTMLConfig()
 
-    this.serverService.getVideoCategories().subscribe(categories => {
-      if (this.useCuratedDiscoverFilters && this.discoverCategoryIds.length > 0) {
-        const wanted = new Set(this.discoverCategoryIds)
-        this.videoCategories = categories.filter(c => wanted.has(c.id))
-      } else {
-        this.videoCategories = categories
-      }
-
-      const selectedCategory = parseInt(String(this.advancedSearch().categoryOneOf || ''), 10)
-      if (Number.isInteger(selectedCategory) && this.videoCategories.find(c => c.id === selectedCategory) === undefined) {
-        this.advancedSearch().categoryOneOf = undefined
-      }
-    })
+    this.serverService.getVideoCategories().subscribe(categories => this.videoCategories = categories)
     this.serverService.getVideoLicences().subscribe(licences => this.videoLicences = licences)
     this.serverService.getVideoLanguages().subscribe(languages => this.videoLanguages = languages)
-
-    this.loadDiscoverConfig()
 
     this.loadFromDurationRange()
     this.loadFromPublishedRange()
@@ -151,14 +127,6 @@ export class SearchFiltersComponent implements OnInit {
   resetLocalField (fieldName: keyof SearchFiltersComponent, value?: any) {
     ;(this as any)[fieldName] = value
     this.onDurationOrPublishedUpdated()
-  }
-
-  setTagsField (fieldName: 'tagsAllOf' | 'tagsOneOf', values: string[]) {
-    const next = Array.isArray(values)
-      ? values.map(v => String(v || '').trim()).filter(Boolean)
-      : []
-
-    ;(this.advancedSearch() as any)[fieldName] = next
   }
 
   resetOriginalPublicationYears () {
@@ -299,44 +267,4 @@ export class SearchFiltersComponent implements OnInit {
     this.advancedSearch().startDate = date.toISOString()
   }
 
-  private loadDiscoverConfig () {
-    const url = environment.apiUrl + '/plugins/discover-page/router/public/config'
-
-    this.http.get<any>(url).subscribe({
-      next: cfg => {
-        const enabled = cfg?.enabled === true
-        const categoryIds = Array.isArray(cfg?.categories?.ids)
-          ? cfg.categories.ids.map((x: any) => parseInt(String(x), 10)).filter((x: number) => Number.isInteger(x) && x > 0)
-          : []
-        const tags: string[] = Array.isArray(cfg?.tags?.names)
-          ? cfg.tags.names.map((x: unknown) => String(x || '').trim()).filter((x: string) => x.length > 0)
-          : []
-
-        this.discoverCategoryIds = categoryIds
-        this.discoverTags = tags
-        this.discoverTagOptions = tags.map((t: string) => ({ id: t, label: t }))
-        this.useCuratedDiscoverFilters = enabled
-        this.restrictTagsToConfiguredList = enabled && tags.length > 0
-
-        if (this.useCuratedDiscoverFilters && this.discoverCategoryIds.length > 0) {
-          const wanted = new Set(this.discoverCategoryIds)
-          this.videoCategories = this.videoCategories.filter(c => wanted.has(c.id))
-
-          const selectedCategory = parseInt(String(this.advancedSearch().categoryOneOf || ''), 10)
-          if (Number.isInteger(selectedCategory) && this.videoCategories.find(c => c.id === selectedCategory) === undefined) {
-            this.advancedSearch().categoryOneOf = undefined
-          }
-        }
-
-        if (this.restrictTagsToConfiguredList) {
-          const allowed = new Set(this.discoverTags.map(t => t.toLowerCase()))
-          this.advancedSearch().tagsAllOf = (this.advancedSearch().tagsAllOf || []).filter(t => allowed.has(String(t).toLowerCase()))
-          this.advancedSearch().tagsOneOf = (this.advancedSearch().tagsOneOf || []).filter(t => allowed.has(String(t).toLowerCase()))
-        }
-      },
-      error: () => {
-        // Plugin not installed or endpoint unavailable: keep default search behavior.
-      }
-    })
-  }
 }
