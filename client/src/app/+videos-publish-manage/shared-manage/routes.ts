@@ -8,6 +8,7 @@ import { VideoModerationComponent } from './moderation/video-moderation.componen
 import { VideoReplaceFileComponent } from './replace-file/video-replace-file.component'
 import { VideoStatsComponent } from './stats/video-stats.component'
 import { VideoStudioEditComponent } from './studio/video-studio.component'
+import { VideoVaprConfigComponent } from './vapr-config/video-vapr-config.component'
 
 export const manageRoutes = [
   {
@@ -21,6 +22,10 @@ export const manageRoutes = [
   {
     path: 'captions',
     component: VideoCaptionsComponent
+  },
+  {
+    path: 'vapr-config',
+    component: VideoVaprConfigComponent
   },
   {
     path: 'chapters',

@@ -3,6 +3,7 @@ import { HttpStatusCode, VideoChannelActivityAction, VideoState } from '@peertub
 import { sequelizeTypescript } from '@server/initializers/database.js'
 import { CreateJobArgument, CreateJobOptions, JobQueue } from '@server/lib/job-queue/index.js'
 import { Hooks } from '@server/lib/plugins/hooks.js'
+import { scheduleVaprFromHookPayload } from '@server/lib/vapr/vapr-hooks.js'
 import { regenerateMiniaturesIfNeeded } from '@server/lib/thumbnail.js'
 import { setupUploadResumableRoutes } from '@server/lib/uploadx.js'
 import { autoBlacklistVideoIfNeeded } from '@server/lib/video-blacklist.js'
@@ -170,6 +171,7 @@ async function replaceVideoSourceResumable (req: express.Request, res: express.R
     logger.info('Replaced video file of video %s with uuid %s.', video.name, video.uuid, lTags(video.uuid))
 
     Hooks.runAction('action:api.video.file-updated', { video, req, res })
+    scheduleVaprFromHookPayload({ video, req, res })
 
     return res.json(source.toFormattedJSON())
   } finally {

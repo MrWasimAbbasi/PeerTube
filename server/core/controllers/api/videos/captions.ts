@@ -1,6 +1,7 @@
 import { HttpStatusCode, VideoCaptionGenerate, VideoChannelActivityAction } from '@peertube/peertube-models'
 import { retryTransactionWrapper } from '@server/helpers/database-utils.js'
 import { Hooks } from '@server/lib/plugins/hooks.js'
+import { scheduleVaprFromHookPayload } from '@server/lib/vapr/vapr-hooks.js'
 import { createLocalCaption, createTranscriptionTaskIfNeeded, updateHLSMasterOnCaptionChangeIfNeeded } from '@server/lib/video-captions.js'
 import { VideoJobInfoModel } from '@server/models/video/video-job-info.js'
 import express from 'express'
@@ -109,6 +110,7 @@ async function createVideoCaption (req: express.Request, res: express.Response) 
   })
 
   Hooks.runAction('action:api.video-caption.created', { caption: videoCaption, req, res })
+  scheduleVaprFromHookPayload({ caption: videoCaption, req, res })
 
   return res.status(HttpStatusCode.NO_CONTENT_204).end()
 }
@@ -143,6 +145,7 @@ async function deleteVideoCaption (req: express.Request, res: express.Response) 
   logger.info('Video caption %s of video %s deleted.', videoCaption.language, video.uuid, lTags(video.uuid))
 
   Hooks.runAction('action:api.video-caption.deleted', { caption: videoCaption, req, res })
+  scheduleVaprFromHookPayload({ caption: videoCaption, req, res })
 
   return res.type('json').status(HttpStatusCode.NO_CONTENT_204).end()
 }

@@ -22,6 +22,7 @@ import { buildCaptionM3U8Content, updateM3U8AndShaPlaylist } from './hls.js'
 import { JobQueue } from './job-queue/job-queue.js'
 import { Notifier } from './notifier/notifier.js'
 import { TranscriptionJobHandler } from './runners/index.js'
+import { scheduleVaprForVideo } from './vapr/vapr-hooks.js'
 import { VideoPathManager } from './video-path-manager.js'
 
 const lTags = loggerTagsFactory('video-caption')
@@ -263,6 +264,8 @@ export async function onTranscriptionEnded (options: {
   Notifier.Instance.notifyOfGeneratedVideoTranscription(caption)
 
   logger.info(`Transcription ended for ${video.uuid}`, lTags(video.uuid, ...customLTags))
+
+  scheduleVaprForVideo(video.uuid, 5_000)
 }
 
 export async function upsertCaptionPlaylistOnFS (caption: MVideoCaption, video: MVideo) {

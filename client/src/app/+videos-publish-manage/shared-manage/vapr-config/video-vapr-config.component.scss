@@ -1,0 +1,143 @@
+@use '_variables' as *;
+@use '_mixins' as *;
+
+.vapr-muted {
+  opacity: 0.85;
+}
+
+.vapr-intro {
+  margin-bottom: 1rem;
+}
+
+.vapr-live-notice {
+  opacity: 0.85;
+}
+
+.vapr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.vapr-cache-summary {
+  margin-bottom: 1.25rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 6px;
+  border-left: 3px solid pvar(--primary);
+  background: pvar(--bg-secondary-400);
+  font-size: 0.9rem;
+}
+
+.vapr-cache-lines {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.vapr-segments {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.vapr-segment-card {
+  border: 1px solid pvar(--bg-secondary-500);
+  border-radius: 8px;
+  overflow: hidden;
+  background: pvar(--bg-secondary-400);
+}
+
+.vapr-segment-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 1rem;
+  background: pvar(--bg-secondary-450);
+  border-bottom: 1px solid pvar(--bg-secondary-500);
+}
+
+.vapr-segment-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+
+.vapr-chevron {
+  width: 1rem;
+  opacity: 0.85;
+}
+
+.vapr-count {
+  font-size: 0.85rem;
+  opacity: 0.75;
+  font-weight: normal;
+}
+
+.vapr-select-all {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.vapr-segment-body {
+  padding: 0.75rem 1rem 1rem;
+}
+
+.vapr-table-wrap {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid pvar(--bg-secondary-500);
+  border-radius: 6px;
+  margin-bottom: 0.75rem;
+}
+
+.vapr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.vapr-table thead th {
+  position: sticky;
+  top: 0;
+  background: pvar(--bg-secondary-450);
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  font-weight: 600;
+  z-index: 1;
+}
+
+.vapr-table tbody td {
+  padding: 0.4rem 0.65rem;
+  border-top: 1px solid pvar(--bg-secondary-500);
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.vapr-col-check {
+  width: 2.25rem;
+  text-align: center;
+}
+
+.vapr-add-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.vapr-add-row input {
+  flex: 1;
+  min-width: 160px;
+}

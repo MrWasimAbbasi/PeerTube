@@ -1214,3 +1214,12 @@ video_comments:
   # Accept or not comments from remote instances
   # This setting is not retroactive: current comments from remote platforms will not be deleted
   accept_remote_comments: true
+
+# Greyhive VAPR — phrase extraction and Advid ad-match cache
+vapr:
+  # Override Advid API base URL (empty = ADVID_API_BASE_URL env, then http://advid-api:8000)
+  advid_api_base_url: ''
+  weight_name: 0.40
+  weight_description: 0.30
+  weight_tags: 0.20
+  weight_captions: 0.10

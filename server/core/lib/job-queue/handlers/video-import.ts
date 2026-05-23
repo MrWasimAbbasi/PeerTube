@@ -26,6 +26,7 @@ import { createTranscriptionTaskIfNeeded } from '@server/lib/video-captions.js'
 import { replaceChaptersIfNotExist } from '@server/lib/video-chapters.js'
 import { buildNewFile } from '@server/lib/video-file.js'
 import { addLocalOrRemoteStoryboardJobIfNeeded, buildMoveVideoJob } from '@server/lib/video-jobs.js'
+import { scheduleVaprForVideo } from '@server/lib/vapr/vapr-hooks.js'
 import { VideoPathManager } from '@server/lib/video-path-manager.js'
 import { buildNextVideoState } from '@server/lib/video-state.js'
 import { VideoCaptionModel } from '@server/models/video/video-caption.js'
@@ -338,6 +339,8 @@ async function afterImportSuccess (options: {
   if (video.state === VideoState.TO_TRANSCODE) { // Create transcoding jobs?
     await createOptimizeOrMergeAudioJobs({ video, videoFile, isNewVideo: true, user, videoFileAlreadyLocked })
   }
+
+  scheduleVaprForVideo(video.uuid)
 }
 
 async function onImportError (err: Error, tempVideoPath: string, videoImport: MVideoImportVideo) {

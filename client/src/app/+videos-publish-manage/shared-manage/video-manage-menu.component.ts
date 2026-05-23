@@ -90,7 +90,13 @@ export class VideoManageMenuComponent implements OnInit {
           icon: 'chapters',
           routerLink: 'chapters'
         },
-
+        {
+          type: 'link',
+          isDisplayed: () => !this.getVideo().isLive,
+          label: $localize`VAPR Config`,
+          icon: 'filter',
+          routerLink: 'vapr-config'
+        },
         {
           type: 'separator'
         },

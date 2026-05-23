@@ -1153,6 +1153,29 @@ const CONFIG = {
     get ACCEPT_REMOTE_COMMENTS () {
       return config.get<boolean>('video_comments.accept_remote_comments')
     }
+  },
+  VAPR: {
+    get ADVID_API_BASE_URL () {
+      const fromConfig = String(config.get<string>('vapr.advid_api_base_url') || '').trim()
+      if (fromConfig) return fromConfig.replace(/\/$/, '')
+
+      const fromEnv = String(process.env.ADVID_API_BASE_URL || '').trim()
+      if (fromEnv) return fromEnv.replace(/\/$/, '')
+
+      return 'http://advid-api:8000'
+    },
+    get WEIGHT_NAME () {
+      return config.get<number>('vapr.weight_name')
+    },
+    get WEIGHT_DESCRIPTION () {
+      return config.get<number>('vapr.weight_description')
+    },
+    get WEIGHT_TAGS () {
+      return config.get<number>('vapr.weight_tags')
+    },
+    get WEIGHT_CAPTIONS () {
+      return config.get<number>('vapr.weight_captions')
+    }
   }
 }
 

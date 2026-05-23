@@ -24,6 +24,7 @@ import { videoChannelSyncRouter } from './video-channel-sync.js'
 import { videoChannelRouter } from './video-channels/index.js'
 import { videoPlaylistRouter } from './video-playlist.js'
 import { videosRouter } from './videos/index.js'
+import { vaprRouter } from './vapr.js'
 import { watchedWordsRouter } from './watched-words.js'
 
 const apiRouter = express.Router()
@@ -55,6 +56,7 @@ apiRouter.use('/custom-pages', customPageRouter)
 apiRouter.use('/blocklist', blocklistRouter)
 apiRouter.use('/runners', runnersRouter)
 apiRouter.use('/watched-words', watchedWordsRouter)
+apiRouter.use('/vapr', vaprRouter)
 apiRouter.use('/automatic-tags', automaticTagRouter)
 apiRouter.use('/client-config', clientConfigRouter)
 

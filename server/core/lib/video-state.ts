@@ -11,6 +11,7 @@ import { federateVideoIfNeeded } from './activitypub/videos/index.js'
 import { JobQueue } from './job-queue/index.js'
 import { Notifier } from './notifier/index.js'
 import { buildMoveVideoJob } from './video-jobs.js'
+import { scheduleVaprForVideo } from './vapr/vapr-hooks.js'
 
 function buildNextVideoState (currentState?: VideoStateType) {
   if (currentState === VideoState.PUBLISHED) {
@@ -190,5 +191,7 @@ async function moveToPublishedState (options: {
     if (previousState === VideoState.TO_TRANSCODE) {
       Notifier.Instance.notifyOnVideoPublishedAfterTranscoding(video)
     }
+
+    scheduleVaprForVideo(video.uuid)
   }
 }

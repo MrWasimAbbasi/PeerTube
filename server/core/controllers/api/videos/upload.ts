@@ -13,6 +13,7 @@ import { createReqFiles } from '../../../helpers/express-utils.js'
 import { logger, loggerTagsFactory } from '../../../helpers/logger.js'
 import { CONSTRAINTS_FIELDS, MIMETYPES } from '../../../initializers/constants.js'
 import { Hooks } from '../../../lib/plugins/hooks.js'
+import { scheduleVaprFromHookPayload } from '@server/lib/vapr/vapr-hooks.js'
 import {
   asyncMiddleware,
   asyncRetryTransactionMiddleware,
@@ -166,6 +167,7 @@ async function addVideo (options: {
     logger.info('Video with name %s and uuid %s created.', videoInfo.name, video.uuid, lTags(video.uuid))
 
     Hooks.runAction('action:api.video.uploaded', { video, req, res })
+    scheduleVaprFromHookPayload({ video, req, res })
 
     return {
       video: {

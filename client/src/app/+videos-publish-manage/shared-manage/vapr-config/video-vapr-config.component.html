@@ -1,0 +1,93 @@
+<h2 class="form-title">
+  <my-global-icon iconName="filter"></my-global-icon>
+  <ng-container i18n>VAPR Config</ng-container>
+</h2>
+
+@if (isLive()) {
+  <p class="vapr-live-notice" i18n>VAPR phrase management is not available on live videos.</p>
+} @else if (loading) {
+  <p class="vapr-muted" i18n>Loading VAPR data…</p>
+} @else {
+  <p class="vapr-intro vapr-muted" i18n>
+    Phrases used for ad matching on this video. Global ignored phrases are applied on re-extract only.
+  </p>
+
+  <div class="vapr-toolbar">
+    <my-button theme="primary" [disabled]="runningAction" (click)="runMatchOnly()" i18n>Re-run ad matching</my-button>
+    <my-button theme="secondary" [disabled]="runningAction" (click)="runReextract()" i18n>Re-extract phrases &amp; match</my-button>
+    <my-button theme="secondary" [disabled]="runningAction" (click)="deleteSelected()" i18n>Delete selected</my-button>
+  </div>
+
+  @if (hasCache) {
+    <div class="vapr-cache-summary">
+      <strong i18n>Cached ads</strong>
+      <pre class="vapr-cache-lines">{{ cacheSummary }}</pre>
+    </div>
+  } @else {
+    <div class="vapr-cache-summary vapr-muted" i18n>
+      No cached ads yet. Run ad matching to populate the ad cache.
+    </div>
+  }
+
+  <div class="vapr-segments">
+    @for (seg of segments; track seg.segment) {
+      <section class="vapr-segment-card">
+        <header class="vapr-segment-header">
+          <button type="button" class="vapr-segment-toggle" (click)="toggleSegment(seg)">
+            <span class="vapr-chevron">{{ seg.collapsed ? '▸' : '▾' }}</span>
+            <strong>{{ seg.label }}</strong>
+            <span class="vapr-count">{{ seg.items.length }} {{ seg.items.length === 1 ? 'phrase' : 'phrases' }}</span>
+          </button>
+          @if (seg.items.length) {
+            <label class="vapr-select-all">
+              <input
+                type="checkbox"
+                [checked]="allSelectedInSegment(seg)"
+                (change)="toggleSelectAllSegment(seg, $any($event.target).checked)"
+              />
+              <ng-container i18n>Select all</ng-container>
+            </label>
+          }
+        </header>
+
+        @if (!seg.collapsed) {
+          <div class="vapr-segment-body">
+            @if (!seg.items.length) {
+              <p class="vapr-muted" i18n>No phrases in this segment yet.</p>
+            } @else {
+              <div class="vapr-table-wrap">
+                <table class="vapr-table">
+                  <thead>
+                    <tr>
+                      <th class="vapr-col-check"></th>
+                      <th i18n>Phrase</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (item of seg.items; track item.id) {
+                      <tr>
+                        <td class="vapr-col-check">
+                          <input
+                            type="checkbox"
+                            [checked]="isSelected(item.id)"
+                            (change)="togglePhrase(item.id, $any($event.target).checked)"
+                          />
+                        </td>
+                        <td>{{ item.phrase }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            <div class="vapr-add-row">
+              <input type="text" class="form-control" [(ngModel)]="seg.addInput" placeholder="Add phrase…" i18n-placeholder />
+              <my-button theme="secondary" (click)="addPhrase(seg)" i18n>Add phrase</my-button>
+            </div>
+          </div>
+        }
+      </section>
+    }
+  </div>
+}

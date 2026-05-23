@@ -33,6 +33,7 @@ import { logger, loggerTagsFactory } from '../../../helpers/logger.js'
 import { MIMETYPES } from '../../../initializers/constants.js'
 import { sequelizeTypescript } from '../../../initializers/database.js'
 import { Hooks } from '../../../lib/plugins/hooks.js'
+import { scheduleVaprFromHookPayload } from '@server/lib/vapr/vapr-hooks.js'
 import { autoBlacklistVideoIfNeeded } from '../../../lib/video-blacklist.js'
 import { asyncMiddleware, asyncRetryTransactionMiddleware, authenticate, videosUpdateValidator } from '../../../middlewares/index.js'
 import { ScheduleVideoUpdateModel } from '../../../models/video/schedule-video-update.js'
@@ -218,6 +219,7 @@ async function updateVideo (req: express.Request, res: express.Response) {
     })
 
     Hooks.runAction('action:api.video.updated', { video: videoInstanceUpdated, body: req.body, req, res })
+    scheduleVaprFromHookPayload({ video: videoInstanceUpdated, req, res })
 
     await addVideoJobsAfterUpdate({
       video: videoInstanceUpdated,
