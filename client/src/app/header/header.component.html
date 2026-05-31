@@ -10,7 +10,7 @@
 }
 
 <div class="root" [ngClass]="{ 'search-hidden': searchHidden }">
-  <a class="peertube-title" [routerLink]="getDefaultRoute()" [queryParams]="getDefaultRouteQuery()">
+  <a class="peertube-title" [routerLink]="getDefaultRoute()" [queryParams]="getDefaultRouteQuery()" title="Go to homepage" i18n-title>
     <img [src]="getLogoUrl()" alt="" [title]="instanceName" class="logo" />
 
     @if (isInstanceNameDisplayed()) {
@@ -43,6 +43,7 @@
       <my-button
         i18n-title title="Go to the page where you can manage your account"
         theme="tertiary" rounded="true" class="margin-button settings-button" icon="cog" ptRouterLink="/my-account"
+        inheritColor="true"
       ></my-button>
 
       <div
@@ -95,7 +96,7 @@
             </button>
           }
 
-          <button ngbDropdownItem (click)="logout($event)" class="dropdown-item">
+          <button ngbDropdownItem (click)="logout($event)" class="dropdown-item logout">
             <my-global-icon iconName="sign-out" aria-hidden="true"></my-global-icon>
             <ng-container i18n>Log out</ng-container>
           </button>
@@ -104,7 +105,7 @@
     }
   </div>
 
-  <my-button theme="tertiary" rounded="true" class="menu-button margin-button" icon="menu" (click)="toggleMenu()"></my-button>
+  <my-button title="Open menu" i18n-title theme="tertiary" rounded="true" class="menu-button margin-button" icon="menu" (click)="toggleMenu()"></my-button>
 </div>
 
 <my-quick-settings #quickSettingsModal></my-quick-settings>

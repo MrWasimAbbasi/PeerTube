@@ -150,7 +150,7 @@ function checkSecretsConfig () {
 function checkEmailConfig () {
   if (!isEmailEnabled()) {
     if (CONFIG.SIGNUP.ENABLED && CONFIG.SIGNUP.REQUIRES_EMAIL_VERIFICATION) {
-      throw new Error('SMTP is not configured but you require signup email verification.')
+      logger.error('SMTP is not configured but you require signup email verification.')
     }
 
     if (CONFIG.SIGNUP.ENABLED && CONFIG.SIGNUP.REQUIRES_APPROVAL) {
@@ -364,7 +364,7 @@ function checkObjectStorageConfig () {
   }
 
   if (CONFIG.OBJECT_STORAGE.MAX_UPLOAD_PART > parseBytes('250MB')) {
-    // eslint-disable-next-line max-len
+    // oxlint-disable-next-line max-len
     logger.warn(
       `Object storage max upload part seems to have a big value (${CONFIG.OBJECT_STORAGE.MAX_UPLOAD_PART} bytes). ` +
         `Consider using a lower one (like 100MB).`
@@ -383,8 +383,8 @@ function checkThumbnailsConfig () {
     throw new Error('thumbnails.generation_from_video.frames_to_analyze must be a number greater than 1')
   }
 
-  if (!isArray(CONFIG.THUMBNAILS.SIZES) || CONFIG.THUMBNAILS.SIZES.length !== 2) {
-    throw new Error('thumbnails.sizes must be an array of 2 sizes')
+  if (!isArray(CONFIG.THUMBNAILS.SIZES) || CONFIG.THUMBNAILS.SIZES.length === 0) {
+    throw new Error('thumbnails.sizes must not be empty')
   }
 }
 

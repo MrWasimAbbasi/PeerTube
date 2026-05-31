@@ -1,4 +1,4 @@
-import { pick } from '@peertube/peertube-core-utils'
+import { forceNumber, pick } from '@peertube/peertube-core-utils'
 import {
   ActivityTagObject,
   ActivityTombstoneObject,
@@ -41,7 +41,6 @@ import {
   MCommentFormattable,
   MCommentId,
   MCommentOwner,
-  MCommentOwnerReplyVideoImmutable,
   MCommentOwnerVideoFeed,
   MCommentOwnerVideoReply,
   MVideo,
@@ -133,6 +132,9 @@ export enum ScopeNames {
       fields: [
         { name: 'createdAt', order: 'DESC' }
       ]
+    },
+    {
+      fields: [ 'inReplyToCommentId' ]
     }
   ]
 })
@@ -318,26 +320,6 @@ export class VideoCommentModel extends SequelizeModel<VideoCommentModel> {
     return VideoCommentModel.scope([ ScopeNames.WITH_ACCOUNT, ScopeNames.WITH_VIDEO, ScopeNames.WITH_IN_REPLY_TO ]).findOne(query)
   }
 
-  static loadByUrlAndPopulateReplyAndVideoImmutableAndAccount (
-    url: string,
-    transaction?: Transaction
-  ): Promise<MCommentOwnerReplyVideoImmutable> {
-    const query = {
-      where: {
-        url
-      },
-      include: [
-        {
-          attributes: [ 'id', 'uuid', 'url', 'remote' ],
-          model: VideoModel.unscoped()
-        }
-      ],
-      transaction
-    }
-
-    return VideoCommentModel.scope([ ScopeNames.WITH_IN_REPLY_TO, ScopeNames.WITH_ACCOUNT ]).findOne(query)
-  }
-
   // ---------------------------------------------------------------------------
 
   static listForApi (parameters: {
@@ -364,6 +346,8 @@ export class VideoCommentModel extends SequelizeModel<VideoCommentModel> {
     videoId?: number
     videoChannelId?: number
     autoTagOneOf?: string[]
+
+    blockerAccountIds?: number[]
   }) {
     const queryOptions: ListVideoCommentsOptions = {
       ...pick(parameters, [
@@ -382,7 +366,8 @@ export class VideoCommentModel extends SequelizeModel<VideoCommentModel> {
         'videoAccountOwnerId',
         'videoAccountOwnerIncludeCollaborations',
         'videoChannelOwnerId',
-        'heldForReview'
+        'heldForReview',
+        'blockerAccountIds'
       ]),
 
       selectType: 'api-list',
@@ -495,7 +480,7 @@ export class VideoCommentModel extends SequelizeModel<VideoCommentModel> {
           [Op.in]: Sequelize.literal(
             '(' +
               'WITH RECURSIVE children (id, "inReplyToCommentId") AS ( ' +
-              `SELECT id, "inReplyToCommentId" FROM "videoComment" WHERE id = ${comment.id} ` +
+              `SELECT id, "inReplyToCommentId" FROM "videoComment" WHERE id = ${forceNumber(comment.id)} ` +
               'UNION ' +
               'SELECT "parent"."id", "parent"."inReplyToCommentId" FROM "videoComment" "parent" ' +
               'INNER JOIN "children" ON "children"."inReplyToCommentId" = "parent"."id"' +
@@ -689,7 +674,7 @@ export class VideoCommentModel extends SequelizeModel<VideoCommentModel> {
   }
 
   getCommentUserReviewPath () {
-    return '/my-account/videos/comments?search=heldForReview:true'
+    return '/my-account/videos/comments?isHeldForReview=true'
   }
 
   getThreadId (): number {
@@ -816,6 +801,7 @@ export class VideoCommentModel extends SequelizeModel<VideoCommentModel> {
       mediaType: 'text/markdown',
 
       inReplyTo,
+      audience: this.Video.VideoChannel.Actor.url,
       updated: this.updatedAt.toISOString(),
       published: this.createdAt.toISOString(),
       url: this.url,
@@ -825,8 +811,8 @@ export class VideoCommentModel extends SequelizeModel<VideoCommentModel> {
     }
   }
 
-  private static async buildBlockerAccountIds (options: {
-    user: MUserAccountId
+  static async buildBlockerAccountIds (options: {
+    user: MUserAccountId | null
   }): Promise<number[]> {
     const { user } = options
 

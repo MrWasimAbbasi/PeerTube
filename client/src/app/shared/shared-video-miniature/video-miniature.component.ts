@@ -66,6 +66,7 @@ export class VideoMiniatureComponent implements OnInit {
 
   readonly user = input.required<User>()
   readonly video = input.required<Video>()
+  readonly thumbnailSizes = input('')
 
   readonly displayOptions = input<MiniatureDisplayOptions>({
     date: true,
@@ -85,7 +86,8 @@ export class VideoMiniatureComponent implements OnInit {
     delete: true,
     report: true,
     duplicate: true,
-    mute: true
+    muteByUser: true,
+    muteByServer: true
   })
 
   readonly actorImageSize = input(34, { transform: numberAttribute })
@@ -97,7 +99,7 @@ export class VideoMiniatureComponent implements OnInit {
   readonly videoBlocked = output()
   readonly videoUnblocked = output()
   readonly videoRemoved = output()
-  readonly videoAccountMuted = output()
+  readonly muted = output()
 
   showActions = false
   serverConfig: HTMLServerConfig
@@ -122,6 +124,8 @@ export class VideoMiniatureComponent implements OnInit {
 
   nsfwTooltip: string
 
+  defaultThumbnailSizes: string
+
   private ownerDisplayType: 'account' | 'videoChannel'
   private actionsLoaded = false
 
@@ -143,6 +147,12 @@ export class VideoMiniatureComponent implements OnInit {
 
   ngOnInit () {
     this.serverConfig = this.serverService.getHTMLConfig()
+
+    if (this.displayAsRow()) {
+      this.defaultThumbnailSizes = '280px'
+    } else {
+      this.defaultThumbnailSizes = '(width <= 800px) 800px, 280px'
+    }
 
     this.buildVideoLink()
     this.buildOwnerLink()
@@ -245,8 +255,8 @@ export class VideoMiniatureComponent implements OnInit {
     this.videoRemoved.emit()
   }
 
-  onVideoAccountMuted () {
-    this.videoAccountMuted.emit()
+  onMuted () {
+    this.muted.emit()
   }
 
   isUserLoggedIn () {

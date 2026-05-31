@@ -8,6 +8,7 @@ import {
   VideosImportInChannelCreate
 } from '@peertube/peertube-models'
 import { pickCommonVideoQuery } from '@server/helpers/query.js'
+import { scheduleActorRefreshIfNeeded } from '@server/lib/activitypub/actors/refresh.js'
 import { Hooks } from '@server/lib/plugins/hooks.js'
 import { reorderPlaylistOrElementsPosition, sendPlaylistPositionUpdateOfChannel } from '@server/lib/video-playlist.js'
 import { ActorFollowModel } from '@server/models/actor/actor-follow.js'
@@ -58,6 +59,7 @@ import { guessAdditionalAttributesFromQuery } from '../../../models/video/format
 import { VideoChannelModel } from '../../../models/video/video-channel.js'
 import { VideoPlaylistModel } from '../../../models/video/video-playlist.js'
 import { VideoModel } from '../../../models/video/video.js'
+import { ownershipChannelRouter } from './ownership.js'
 import { channelCollaborators } from './video-channel-collaborators.js'
 import { videoChannelLogosRouter } from './video-channel-logos.js'
 
@@ -68,6 +70,7 @@ const videoChannelRouter = express.Router()
 videoChannelRouter.use(apiRateLimiter)
 videoChannelRouter.use(channelCollaborators)
 videoChannelRouter.use(videoChannelLogosRouter)
+videoChannelRouter.use(ownershipChannelRouter)
 
 videoChannelRouter.get(
   '/',
@@ -307,9 +310,7 @@ async function getVideoChannel (req: express.Request, res: express.Response) {
   const id = res.locals.videoChannel.id
   const videoChannel = await Hooks.wrapObject(res.locals.videoChannel, 'filter:api.video-channel.get.result', { id })
 
-  if (videoChannel.isOutdated()) {
-    JobQueue.Instance.createJobAsync({ type: 'activitypub-refresher', payload: { type: 'actor', url: videoChannel.Actor.url } })
-  }
+  scheduleActorRefreshIfNeeded(videoChannel.Actor)
 
   return res.json(videoChannel.toFormattedJSON())
 }

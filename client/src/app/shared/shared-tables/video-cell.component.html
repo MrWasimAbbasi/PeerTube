@@ -2,7 +2,7 @@
 
   @if (thumbnail()) {
     <my-video-thumbnail
-      blur="false"
+      blur="false" sizes="139px"
       [video]="video()" [videoRouterLink]="getVideoUrl()" [ariaLabel]="video().name" playOverlay="false"
     ></my-video-thumbnail>
   }
@@ -29,6 +29,10 @@
             }
           }
         </a>
+
+        @if (accountBlockBadges()) {
+          <my-account-block-badges class="ms-2" [account]="accountBlockBadges()" [platformOnly]="accountBlockBadgesPlatformOnly()"></my-account-block-badges>
+        }
       }
     </div>
   }

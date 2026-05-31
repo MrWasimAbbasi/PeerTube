@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
+/* oxlint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
 
 import { randomBytes } from 'node:crypto'
 import dgram from 'node:dgram'
@@ -69,7 +69,7 @@ async function testStun (url: string) {
     socket.once('message', msg => {
       try {
         const { ip, port } = parseAddress(msg, txid)
-        expect(+port).to.be.below(65000).and.above(1024)
+        expect(+port).to.be.below(65535).and.above(1024)
         expect(ip.split('.')).to.have.lengthOf(4)
         clearTimeout(timeout)
         socket.close()
@@ -105,6 +105,8 @@ describe('STUN servers', function () {
   })
 
   it('Should have valid STUN servers configured', async function () {
+    this.retries(3)
+
     for (const stunUrl of stunServers) {
       await testStun(stunUrl)
     }

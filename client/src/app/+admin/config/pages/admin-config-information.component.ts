@@ -20,10 +20,10 @@ import { FormReactiveService } from '@app/shared/shared-forms/form-reactive.serv
 import { SelectOptionsComponent } from '@app/shared/shared-forms/select/select-options.component'
 import { SelectRadioComponent } from '@app/shared/shared-forms/select/select-radio.component'
 import { getCompleteLocale, I18N_LOCALES } from '@peertube/peertube-core-utils'
-import { ActorImage, CustomConfig, NSFWPolicyType, VideoConstant } from '@peertube/peertube-models'
+import { ActorImage, ConstantLabel, CustomConfig, NSFWPolicyType } from '@peertube/peertube-models'
+import { SelectOptionsItem } from '@pt-types'
 import merge from 'lodash-es/merge'
 import { Subscription } from 'rxjs'
-import { SelectOptionsItem } from 'src/types/select-options-item.model'
 import { AdminConfigService } from '../../../shared/shared-admin/admin-config.service'
 import { CustomMarkupHelpComponent } from '../../../shared/shared-custom-markup/custom-markup-help.component'
 import { MarkdownTextareaComponent } from '../../../shared/shared-forms/markdown-textarea.component'
@@ -145,8 +145,8 @@ export class AdminConfigInformationComponent implements OnInit, OnDestroy, CanCo
     this.customConfig = this.route.parent.snapshot.data['customConfig']
 
     const data = this.route.snapshot.data as {
-      languages: VideoConstant<string>[]
-      categories: VideoConstant<number>[]
+      languages: ConstantLabel<string>[]
+      categories: ConstantLabel<number>[]
     }
 
     this.languageItems = data.languages.map(l => ({ label: l.label, id: l.id }))

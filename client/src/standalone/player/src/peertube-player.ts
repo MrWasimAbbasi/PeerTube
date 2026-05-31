@@ -1,4 +1,5 @@
-import { buildVideoLink, decorateVideoLink, isDefaultLocale, pick } from '@peertube/peertube-core-utils'
+import { buildVideoLink, decorateVideoLink, findAppropriateThumbnail, isDefaultLocale, pick } from '@peertube/peertube-core-utils'
+import { Thumbnail } from '@peertube/peertube-models'
 import { logger } from '@root-helpers/logger'
 import { PluginsManager } from '@root-helpers/plugins-manager'
 import { TranslationsManager } from '@root-helpers/translations-manager'
@@ -29,12 +30,14 @@ import './shared/nsfw/peertube-nsfw-plugin'
 import './shared/p2p-media-loader/hls-plugin'
 import './shared/p2p-media-loader/p2p-media-loader-plugin'
 import './shared/peertube/peertube-plugin'
+import './shared/video-filter/video-flip-horizontally-plugin'
 import { ControlBarOptionsBuilder, HLSOptionsBuilder, WebVideoOptionsBuilder } from './shared/player-options-builder'
 import './shared/playlist/playlist-plugin'
 import './shared/resolutions/peertube-resolutions-plugin'
 import './shared/settings/menu-focus-fixed'
 import './shared/settings/resolution-menu-button'
 import './shared/settings/resolution-menu-item'
+import './shared/video-filter/video-filter-menu-button'
 import './shared/settings/settings-dialog'
 import './shared/settings/settings-menu-button'
 import './shared/settings/settings-menu-item'
@@ -71,10 +74,6 @@ if (PlayProgressBar.prototype.options_.children.includes('timeTooltip') !== true
   PlayProgressBar.prototype.options_.children.push('timeTooltip')
 }
 
-// FIXME: https://github.com/videojs/video.js/pull/8988#issuecomment-3402464579
-const seekBar = videojs.getComponent('SeekBar') as any
-seekBar.prototype.pendingSeekTime = seekBar.prototype.getCurrentTime_
-
 export { videojs }
 
 export class PeerTubePlayer {
@@ -101,7 +100,7 @@ export class PeerTubePlayer {
   async load (loadOptions: PeerTubePlayerLoadOptions) {
     this.currentLoadOptions = loadOptions
 
-    this.setPoster('')
+    this.setPoster([])
 
     this.disposeDynamicPluginsIfNeeded()
 
@@ -130,7 +129,7 @@ export class PeerTubePlayer {
     this.player.autoplay(this.getAutoPlayValue(this.currentLoadOptions.autoplay))
 
     if (!this.player.autoplay()) {
-      this.setPoster(loadOptions.poster)
+      this.setPoster(loadOptions.thumbnails)
     }
 
     this.player.trigger('video-change')
@@ -141,18 +140,36 @@ export class PeerTubePlayer {
   }
 
   destroy () {
-    if (this.player) this.player.dispose()
+    if (this.player) {
+      this.disposeDynamicPluginsIfNeeded()
+      this.player.dispose()
+    }
+
+    this.player = undefined
+    this.currentLoadOptions = undefined
+    this.pluginsManager = undefined
   }
 
-  setPoster (url: string) {
+  setPoster (thumbnails: Thumbnail[]) {
     // Use HTML video element to display poster
     if (!this.player) {
-      this.options.playerElement().poster = url
+      const playerEl = this.options.playerElement()
+
+      // window.innerWidth returns sometimes 0 on firefox if we load the page in background
+      // So we fallback to screen.availWidth which seems more reliable, at least on desktop
+      const width = playerEl.clientWidth || window.innerWidth || screen.availWidth
+
+      this.options.playerElement().poster = findAppropriateThumbnail(thumbnails, width, '16:9')?.fileUrl || ''
       return
     }
 
     // Prefer using player poster API
-    this.player?.poster(url)
+    if (this.player) {
+      const width = this.player.el().clientWidth || window.innerWidth
+
+      this.player.poster(findAppropriateThumbnail(thumbnails, width, '16:9')?.fileUrl || '')
+    }
+
     this.options.playerElement().poster = ''
   }
 
@@ -176,7 +193,7 @@ export class PeerTubePlayer {
   }
 
   setCurrentTime (currentTime: number) {
-    if (this.player.paused()) {
+    if (!this.player.hasStarted_) {
       this.currentLoadOptions.startTime = currentTime
 
       this.player.play()
@@ -198,7 +215,8 @@ export class PeerTubePlayer {
         'isLive',
         'p2pEnabled',
         'liveOptions',
-        'hls'
+        'hls',
+        'duration'
       ])
     })
 
@@ -231,10 +249,6 @@ export class PeerTubePlayer {
     this.player = videojs(this.options.playerElement(), videojsOptions) as VideojsPlayer
 
     this.player.ready(() => {
-      if (!isNaN(+this.options.playbackRate)) {
-        this.player.playbackRate(+this.options.playbackRate)
-      }
-
       let alreadyFallback = false
 
       const handleError = () => {
@@ -267,6 +281,7 @@ export class PeerTubePlayer {
     if (!this.player) return
 
     if (this.player.usingPlugin('peertubeMobile')) this.player.peertubeMobile().dispose()
+    if (this.player.usingPlugin('videoFlipHorizontallyPlugin')) this.player.videoFlipHorizontallyPlugin().dispose()
     if (this.player.usingPlugin('peerTubeHotkeysPlugin')) this.player.peerTubeHotkeysPlugin().dispose()
     if (this.player.usingPlugin('playlist')) this.player.playlist().dispose()
     if (this.player.usingPlugin('bezels')) this.player.bezels().dispose()
@@ -296,8 +311,13 @@ export class PeerTubePlayer {
       p2pEnabled: this.currentLoadOptions.p2pEnabled
     })
 
+    this.player.videoFlipHorizontallyPlugin()
+
     if (this.options.enableHotkeys === true) {
-      this.player.peerTubeHotkeysPlugin({ isLive: this.currentLoadOptions.isLive })
+      this.player.peerTubeHotkeysPlugin({
+        isLive: this.currentLoadOptions.isLive,
+        liveDvrEnabled: this.currentLoadOptions.liveOptions?.dvrEnabled === true
+      })
     }
 
     if (this.currentLoadOptions.playlist) {
@@ -384,7 +404,11 @@ export class PeerTubePlayer {
     })
   }
 
-  getVideojsOptions (): VideojsPlayerOptions {
+  private getVideojsOptions (): VideojsPlayerOptions {
+    const posterWidth = this.options.playerElement().clientWidth || window.innerWidth
+
+    const poster = findAppropriateThumbnail(this.currentLoadOptions.thumbnails, posterWidth, '16:9')?.fileUrl || ''
+
     const html5 = {
       preloadTextTracks: false,
       // Prevent a bug on iOS where the text tracks added by peertube plugin are removed on play
@@ -407,14 +431,18 @@ export class PeerTubePlayer {
         stopTime: () => this.currentLoadOptions.stopTime,
 
         videoCaptions: () => this.currentLoadOptions.videoCaptions,
+
         isLive: () => this.currentLoadOptions.isLive,
+        liveDvrEnabled: () => this.currentLoadOptions.liveOptions?.dvrEnabled === true,
+
         videoUUID: () => this.currentLoadOptions.videoUUID,
         subtitle: () => this.currentLoadOptions.subtitle,
 
         videoRatio: () => this.currentLoadOptions.videoRatio,
 
-        poster: () => this.currentLoadOptions.poster,
+        poster: () => poster,
 
+        playbackRate: this.options.playbackRate,
         autoPlayerRatio: this.options.autoPlayerRatio
       },
       metrics: {
@@ -450,11 +478,11 @@ export class PeerTubePlayer {
 
       autoplay: this.getAutoPlayValue(this.currentLoadOptions.autoplay),
 
-      poster: this.currentLoadOptions.poster,
+      poster,
       preload: 'none' as 'none',
 
       inactivityTimeout: this.options.inactivityTimeout,
-      playbackRates: [ 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2 ],
+      playbackRates: [ 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3 ],
 
       plugins,
 

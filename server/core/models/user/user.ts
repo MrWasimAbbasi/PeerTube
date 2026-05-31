@@ -7,6 +7,7 @@ import {
   UserAdminFlag,
   UserRightType,
   UserRole,
+  VideoChannelCollaboratorState,
   VideoPlaylistType,
   type NSFWPolicyType,
   type UserAdminFlagType,
@@ -14,6 +15,7 @@ import {
   type UserRoleType
 } from '@peertube/peertube-models'
 import { isNSFWFlagsValid } from '@server/helpers/custom-validators/videos.js'
+import { englishLanguage } from '@server/helpers/i18n.js'
 import { CONFIG } from '@server/initializers/config.js'
 import { TokensCache } from '@server/lib/auth/tokens-cache.js'
 import { LiveQuotaStore } from '@server/lib/live/index.js'
@@ -73,6 +75,7 @@ import { ActorFollowModel } from '../actor/actor-follow.js'
 import { ActorModel } from '../actor/actor.js'
 import { OAuthTokenModel } from '../oauth/oauth-token.js'
 import { buildSQLAttributes, getAdminUsersSort, parseAggregateResult, SequelizeModel, throwIfNotValid } from '../shared/index.js'
+import { VideoChannelCollaboratorModel } from '../video/video-channel-collaborator.js'
 import { VideoChannelModel } from '../video/video-channel.js'
 import { VideoImportModel } from '../video/video-import.js'
 import { VideoLiveModel } from '../video/video-live.js'
@@ -521,8 +524,9 @@ export class UserModel extends SequelizeModel<UserModel> {
     sort: string
     search?: string
     blocked?: boolean
+    role?: UserRoleType
   }) {
-    const { start, count, sort, search, blocked } = parameters
+    const { start, count, sort, search, blocked, role } = parameters
     const where: WhereOptions = {}
 
     if (search) {
@@ -544,6 +548,10 @@ export class UserModel extends SequelizeModel<UserModel> {
 
     if (blocked !== undefined) {
       Object.assign(where, { blocked })
+    }
+
+    if (role !== undefined) {
+      Object.assign(where, { role })
     }
 
     const query: FindOptions = {
@@ -610,6 +618,48 @@ export class UserModel extends SequelizeModel<UserModel> {
           ]
         }
       ]
+    }
+
+    return UserModel.unscoped().findAll(query)
+  }
+
+  static listOwnerAndAcceptedCollaboratorsOfChannel (channelId: number): Promise<MUserWithNotificationSetting[]> {
+    const query = {
+      include: [
+        {
+          model: UserNotificationSettingModel.unscoped(),
+          required: true
+        },
+        {
+          model: AccountModel.unscoped(),
+          required: true,
+          include: [
+            {
+              model: VideoChannelModel.unscoped(),
+              required: false,
+              attributes: [ 'id' ],
+              where: {
+                id: channelId
+              }
+            },
+            {
+              model: VideoChannelCollaboratorModel.unscoped(),
+              required: false,
+              attributes: [ 'id' ],
+              where: {
+                channelId,
+                state: VideoChannelCollaboratorState.ACCEPTED
+              }
+            }
+          ]
+        }
+      ],
+      where: {
+        [Op.or]: [
+          { '$Account.VideoChannels.id$': { [Op.ne]: null } },
+          { '$Account.VideoChannelCollaborators.id$': { [Op.ne]: null } }
+        ]
+      }
     }
 
     return UserModel.unscoped().findAll(query)
@@ -983,7 +1033,7 @@ export class UserModel extends SequelizeModel<UserModel> {
   }
 
   getLanguage () {
-    return this.language || CONFIG.INSTANCE.DEFAULT_LANGUAGE
+    return this.language || CONFIG.INSTANCE.DEFAULT_LANGUAGE || englishLanguage
   }
 
   toFormattedJSON (this: MUserFormattable, parameters: { withAdminFlags?: boolean } = {}): User {
@@ -1031,7 +1081,7 @@ export class UserModel extends SequelizeModel<UserModel> {
       autoPlayNextVideoPlaylist: this.autoPlayNextVideoPlaylist,
       videoLanguages: this.videoLanguages,
 
-      language: this.getLanguage(),
+      language: this.language,
 
       role: {
         id: this.role,

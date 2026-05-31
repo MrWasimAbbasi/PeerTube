@@ -32,6 +32,13 @@ export interface RegisteredIdAndPassAuthConfig {
   weight: number
 }
 
+export interface FileConstraints {
+  size: {
+    max: number
+  }
+  extensions: string[]
+}
+
 export interface ServerConfig {
   serverVersion: string
   serverCommit?: string
@@ -90,6 +97,10 @@ export interface ServerConfig {
 
       privacy: VideoPrivacyType
       licence: number
+    }
+
+    live: {
+      saveReplay: boolean
     }
 
     p2p: {
@@ -186,6 +197,7 @@ export interface ServerConfig {
 
     customization: {
       primaryColor: string
+      onPrimaryColor: string
       foregroundColor: string
       backgroundColor: string
       backgroundSecondaryColor: string
@@ -237,6 +249,12 @@ export interface ServerConfig {
     enabled: boolean
 
     allowReplay: boolean
+
+    dvr: {
+      // Seconds
+      maxWindow: number
+    }
+
     latencySetting: {
       enabled: boolean
     }
@@ -313,42 +331,26 @@ export interface ServerConfig {
   }
 
   avatar: {
-    file: {
-      size: {
-        max: number
-      }
-      extensions: string[]
-    }
+    file: FileConstraints
   }
 
   banner: {
-    file: {
-      size: {
-        max: number
-      }
-      extensions: string[]
-    }
+    file: FileConstraints
+  }
+
+  logo: {
+    file: FileConstraints
   }
 
   video: {
-    image: {
-      size: {
-        max: number
-      }
-      extensions: string[]
-    }
+    image: FileConstraints
     file: {
       extensions: string[]
     }
   }
 
   videoCaption: {
-    file: {
-      size: {
-        max: number
-      }
-      extensions: string[]
-    }
+    file: FileConstraints
   }
 
   user: {

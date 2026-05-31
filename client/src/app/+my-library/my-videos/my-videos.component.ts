@@ -1,23 +1,22 @@
 import { Component, inject, OnDestroy, OnInit, viewChild } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { RouterLink } from '@angular/router'
+import { ActivatedRoute, RouterLink } from '@angular/router'
 import { AuthService, AuthUser, ConfirmService, Notifier, RestPagination, ServerService } from '@app/core'
 import { HeaderService } from '@app/header/header.service'
 import { formatICU } from '@app/helpers'
 import { ChannelToggleComponent } from '@app/shared/shared-channels/channel-toggle.component'
+import { AdvancedFilterDef } from '@app/shared/shared-forms/advanced-input-filter.component'
+import { PeerTubeBadgeService } from '@app/shared/shared-main/common/peertube-badge.service'
 import { Video } from '@app/shared/shared-main/video/video.model'
 import { VideoService } from '@app/shared/shared-main/video/video.service'
 import { TableColumnInfo, TableComponent, TableQueryParams } from '@app/shared/shared-tables/table.component'
 import { VideoPlaylistService } from '@app/shared/shared-video-playlist/video-playlist.service'
 import { NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap'
-import { arrayify, pick } from '@peertube/peertube-core-utils'
+import { arrayify } from '@peertube/peertube-core-utils'
 import { VideoChannel, VideoExistInPlaylist, VideoPrivacy, VideoPrivacyType, VideosExistInPlaylists } from '@peertube/peertube-models'
 import uniqBy from 'lodash-es/uniqBy'
 import { SortMeta } from 'primeng/api'
 import { tap } from 'rxjs/operators'
-import { SelectOptionsItem } from 'src/types'
-import { AdvancedInputFilterComponent } from '../../shared/shared-forms/advanced-input-filter.component'
-import { SelectCheckboxComponent } from '../../shared/shared-forms/select/select-checkbox.component'
 import { DropdownAction } from '../../shared/shared-main/buttons/action-dropdown.component'
 import { ButtonComponent } from '../../shared/shared-main/buttons/button.component'
 import { PTDatePipe } from '../../shared/shared-main/common/date.pipe'
@@ -30,17 +29,25 @@ import {
 import { PrivacyBadgeComponent } from '../../shared/shared-video/privacy-badge.component'
 import { VideoNSFWBadgeComponent } from '../../shared/shared-video/video-nsfw-badge.component'
 import { VideoStateBadgeComponent } from '../../shared/shared-video/video-state-badge.component'
-import { VideoChangeOwnershipComponent } from './modals/video-change-ownership.component'
 
-type ColumnName = 'duration' | 'name' | 'privacy' | 'sensitive' | 'playlists' | 'insights' | 'published' | 'state' | 'comments'
-type CommonFilter = 'live' | 'vod' | 'private' | 'internal' | 'unlisted' | 'password-protected' | 'public'
+type ColumnName =
+  | 'duration'
+  | 'name'
+  | 'tags'
+  | 'language'
+  | 'privacy'
+  | 'sensitive'
+  | 'playlists'
+  | 'insights'
+  | 'published'
+  | 'state'
+  | 'comments'
 
-type VideoType = 'live' | 'vod'
 type QueryParams = TableQueryParams & {
   channelNameOneOf?: string[]
-  privacyOneOf?: string[]
-  videoType?: VideoType
 }
+
+type DataLoaderParameter = Parameters<MyVideosComponent['_dataLoader']>[0]
 
 @Component({
   selector: 'my-videos',
@@ -48,7 +55,6 @@ type QueryParams = TableQueryParams & {
   styleUrls: [ './my-videos.component.scss' ],
   imports: [
     FormsModule,
-    AdvancedInputFilterComponent,
     ButtonComponent,
     NgbTooltipModule,
     VideoActionsDropdownComponent,
@@ -57,7 +63,6 @@ type QueryParams = TableQueryParams & {
     NumberFormatterPipe,
     VideoStateBadgeComponent,
     ChannelToggleComponent,
-    SelectCheckboxComponent,
     PTDatePipe,
     VideoNSFWBadgeComponent,
     TableComponent,
@@ -72,9 +77,10 @@ export class MyVideosComponent implements OnInit, OnDestroy {
   private playlistService = inject(VideoPlaylistService)
   private server = inject(ServerService)
   private headerService = inject(HeaderService)
+  private badgeService = inject(PeerTubeBadgeService)
+  private route = inject(ActivatedRoute)
 
-  readonly videoChangeOwnershipModal = viewChild<VideoChangeOwnershipComponent>('videoChangeOwnershipModal')
-  readonly table = viewChild<TableComponent<Video, ColumnName, QueryParams>>('table')
+  readonly table = viewChild<TableComponent<Video, DataLoaderParameter, ColumnName, QueryParams>>('table')
 
   videosContainedInPlaylists: VideosExistInPlaylists = {}
 
@@ -88,7 +94,8 @@ export class MyVideosComponent implements OnInit, OnDestroy {
     delete: true,
     report: false,
     duplicate: false,
-    mute: false,
+    muteByUser: false,
+    muteByServer: false,
     liveInfo: true,
     removeFiles: false,
     transcoding: false
@@ -97,8 +104,7 @@ export class MyVideosComponent implements OnInit, OnDestroy {
   user: AuthUser
   channels: (VideoChannel & { selected: boolean })[] = []
 
-  filterItems: SelectOptionsItem<CommonFilter>[] = []
-  selectedFilterItems: CommonFilter[] = []
+  inputFilters: AdvancedFilterDef<DataLoaderParameter>[] = []
 
   columns: TableColumnInfo<ColumnName>[] = []
 
@@ -124,45 +130,51 @@ export class MyVideosComponent implements OnInit, OnDestroy {
     this.columns = [
       { id: 'duration', label: $localize`Duration`, selected: true, sortable: true },
       { id: 'name', label: $localize`Name`, selected: true, sortable: true },
+      { id: 'tags', label: $localize`Tags`, selected: true, sortable: false },
       { id: 'privacy', label: $localize`Privacy`, selected: true, sortable: false },
       { id: 'sensitive', label: $localize`Sensitive`, selected: true, sortable: false },
-      { id: 'playlists', label: $localize`Playlists`, selected: true, sortable: false },
       { id: 'insights', label: $localize`Insights`, selected: true, sortable: true, sortKey: 'views' },
       { id: 'comments', label: $localize`Comments`, selected: true, sortable: true },
       { id: 'published', label: $localize`Published`, selected: true, sortable: true, sortKey: 'publishedAt' },
-      { id: 'state', label: $localize`State`, selected: true, sortable: false }
+      { id: 'state', label: $localize`State`, selected: true, sortable: false },
+      { id: 'language', label: $localize`Language`, selected: false, sortable: false },
+      { id: 'playlists', label: $localize`Playlists`, selected: true, sortable: false }
     ]
 
-    this.filterItems = [
+    this.inputFilters = [
       {
-        id: 'live',
-        label: $localize`Lives`
+        type: 'options',
+        key: 'isLive',
+        title: $localize`Video type`,
+        options: [
+          { value: 'all', label: $localize`All` },
+          { value: true, label: $localize`Lives` },
+          { value: false, label: $localize`VOD` }
+        ]
       },
+
       {
-        id: 'vod',
-        label: $localize`VOD`
+        type: 'options',
+        key: 'privacyOneOf',
+        title: $localize`Privacy`,
+        options: [
+          { value: 'all', label: $localize`All` },
+          { value: VideoPrivacy.PUBLIC, label: $localize`Public videos` },
+          { value: VideoPrivacy.INTERNAL, label: $localize`Internal videos` },
+          { value: VideoPrivacy.UNLISTED, label: $localize`Unlisted videos` },
+          { value: VideoPrivacy.PASSWORD_PROTECTED, label: $localize`Password protected videos` },
+          { value: VideoPrivacy.PRIVATE, label: $localize`Private videos` }
+        ]
       },
+
       {
-        id: 'public',
-        label: $localize`Public videos`
-      },
-      {
-        id: 'internal',
-        label: $localize`Internal videos`
-      },
-      {
-        id: 'unlisted',
-        label: $localize`Unlisted videos`
-      },
-      {
-        id: 'password-protected',
-        label: $localize`Password protected videos`
-      },
-      {
-        id: 'private',
-        label: $localize`Private videos`
+        type: 'tags',
+        key: 'tagsOneOf',
+        title: $localize`One of these tags`
       }
     ]
+
+    this._customParseQueryParams(this.route.snapshot.queryParams)
 
     this.buildActions()
   }
@@ -172,42 +184,22 @@ export class MyVideosComponent implements OnInit, OnDestroy {
   }
 
   private _customParseQueryParams (queryParams: QueryParams) {
-    {
-      const enabledChannels = queryParams.channelNameOneOf
-        ? new Set(arrayify(queryParams.channelNameOneOf))
-        : new Set<string>()
+    const enabledChannels = queryParams.channelNameOneOf
+      ? new Set(arrayify(queryParams.channelNameOneOf))
+      : new Set<string>()
 
-      this.user = this.auth.getUser()
-      this.channels = [ ...this.user.videoChannels, ...this.user.videoChannelCollaborations ].map(c => ({
-        ...c,
+    this.user = this.auth.getUser()
+    this.channels = [ ...this.user.videoChannels, ...this.user.videoChannelCollaborations ].map(c => ({
+      ...c,
 
-        selected: enabledChannels.has(c.name)
-      }))
-    }
-
-    {
-      this.selectedFilterItems = []
-      const videoType = arrayify(queryParams.videoType)
-
-      if (videoType.includes('live')) this.selectedFilterItems.push('live')
-      if (videoType.includes('vod')) this.selectedFilterItems.push('vod')
-
-      const enabledPrivacies = queryParams.privacyOneOf
-        ? new Set(arrayify(queryParams.privacyOneOf).map(t => parseInt(t) as VideoPrivacyType))
-        : new Set<VideoPrivacyType>()
-
-      if (enabledPrivacies.has(VideoPrivacy.PUBLIC)) this.selectedFilterItems.push('public')
-      if (enabledPrivacies.has(VideoPrivacy.INTERNAL)) this.selectedFilterItems.push('internal')
-      if (enabledPrivacies.has(VideoPrivacy.UNLISTED)) this.selectedFilterItems.push('unlisted')
-      if (enabledPrivacies.has(VideoPrivacy.PASSWORD_PROTECTED)) this.selectedFilterItems.push('password-protected')
-      if (enabledPrivacies.has(VideoPrivacy.PRIVATE)) this.selectedFilterItems.push('private')
-    }
+      selected: enabledChannels.has(c.name)
+    }))
   }
 
   // ---------------------------------------------------------------------------
 
-  getNoResults (search?: string) {
-    if (search || this.selectedFilterItems.length !== 0) {
+  getNoResults (hasSearchOrFilters?: boolean) {
+    if (hasSearchOrFilters) {
       return $localize`No videos found matching your filters.`
     }
 
@@ -224,40 +216,7 @@ export class MyVideosComponent implements OnInit, OnDestroy {
     const channelNameOneOf = this.channels.filter(c => c.selected).map(c => c.name)
 
     return {
-      ...pick(this.buildCommonVideoFilters(), [ 'privacyOneOf', 'videoType' ]),
-
       channelNameOneOf
-    }
-  }
-
-  private buildCommonVideoFilters () {
-    const selectedFilterSet = new Set(this.selectedFilterItems)
-
-    let isLive: boolean
-    const videoType: VideoType[] = []
-    if (selectedFilterSet.has('live')) {
-      videoType.push('live')
-
-      if (!selectedFilterSet.has('vod')) isLive = true
-    }
-
-    if (selectedFilterSet.has('vod')) {
-      videoType.push('vod')
-
-      if (!selectedFilterSet.has('live')) isLive = false
-    }
-
-    const privacyOneOf: VideoPrivacyType[] = []
-    if (selectedFilterSet.has('public')) privacyOneOf.push(VideoPrivacy.PUBLIC)
-    if (selectedFilterSet.has('internal')) privacyOneOf.push(VideoPrivacy.INTERNAL)
-    if (selectedFilterSet.has('unlisted')) privacyOneOf.push(VideoPrivacy.UNLISTED)
-    if (selectedFilterSet.has('password-protected')) privacyOneOf.push(VideoPrivacy.PASSWORD_PROTECTED)
-    if (selectedFilterSet.has('private')) privacyOneOf.push(VideoPrivacy.PRIVATE)
-
-    return {
-      isLive,
-      videoType,
-      privacyOneOf
     }
   }
 
@@ -267,8 +226,11 @@ export class MyVideosComponent implements OnInit, OnDestroy {
     pagination: RestPagination
     sort: SortMeta
     search: string
+    isLive?: boolean
+    privacyOneOf?: VideoPrivacyType
+    tagsOneOf?: string[]
   }) {
-    const { pagination, sort, search } = options
+    const { pagination, sort, search, isLive, privacyOneOf, tagsOneOf } = options
 
     const channelNameOneOf = this.channels.filter(c => c.selected).map(c => c.name)
 
@@ -282,7 +244,13 @@ export class MyVideosComponent implements OnInit, OnDestroy {
         ? channelNameOneOf
         : undefined,
 
-      ...pick(this.buildCommonVideoFilters(), [ 'isLive', 'privacyOneOf' ])
+      isLive,
+
+      privacyOneOf: privacyOneOf !== undefined
+        ? [ privacyOneOf ]
+        : undefined,
+
+      tagsOneOf
     }).pipe(tap(({ data }) => this.fetchVideosContainedInPlaylists(data)))
   }
 
@@ -294,6 +262,10 @@ export class MyVideosComponent implements OnInit, OnDestroy {
           [videoId]: uniqBy(result[+videoId], (p: VideoExistInPlaylist) => p.playlistId)
         }), this.videosContainedInPlaylists)
       })
+  }
+
+  getPlaylistBadge (playlistName: string) {
+    return this.badgeService.getRandomBadge('playlist', playlistName)
   }
 
   async removeVideos (videos: Video[]) {
@@ -318,7 +290,7 @@ export class MyVideosComponent implements OnInit, OnDestroy {
           this.table().loadData()
         },
 
-        error: err => this.notifier.error(err.message)
+        error: err => this.notifier.handleError(err)
       })
   }
 
@@ -332,5 +304,9 @@ export class MyVideosComponent implements OnInit, OnDestroy {
         }
       ]
     ]
+  }
+
+  getPrivacyFilterTitle (privacy: string) {
+    return $localize`Filter by privacy: ${privacy}`
   }
 }

@@ -1,3 +1,6 @@
+import { thumbnailAPIAttributes } from '@server/models/video/thumbnail.js'
+import { TableAttributeOptions } from './table-attributes-options.model.js'
+
 /**
  * Class to build video attributes/join names we want to fetch from the database
  */
@@ -48,14 +51,12 @@ export class VideoTableAttributes {
   }
 
   getThumbnailAttributes () {
-    let attributeKeys = [ 'id', 'type', 'filename' ]
+    // We need the id to efficiently build the model
+    let attributeKeys = [ 'id', ...thumbnailAPIAttributes ] as string[]
 
     if (this.mode === 'get') {
       attributeKeys = attributeKeys.concat([
-        'height',
-        'width',
-        'fileUrl',
-        'onDisk',
+        'cached',
         'automaticallyGenerated',
         'videoId',
         'videoPlaylistId',
@@ -158,6 +159,7 @@ export class VideoTableAttributes {
       'streamKey',
       'saveReplay',
       'permanentLive',
+      'dvrWindow',
       'latencyMode',
       'videoId',
       'replaySettingId',
@@ -211,8 +213,16 @@ export class VideoTableAttributes {
     return [ 'id', 'name' ]
   }
 
-  getRedundancyAttributes () {
+  getRedundancyAttributes (tableAttributeOptions: TableAttributeOptions) {
+    if (tableAttributeOptions?.fullRedundancy === true) {
+      return [ 'id', 'strategy', 'createdAt', 'updatedAt', 'expiresOn', 'fileUrl' ]
+    }
+
     return [ 'id', 'fileUrl' ]
+  }
+
+  getCaptionAttributes () {
+    return [ 'id', 'language', 'fileUrl', 'storage', 'filename', 'automaticallyGenerated', 'm3u8Filename', 'm3u8Url' ]
   }
 
   getActorAttributes () {
@@ -251,7 +261,7 @@ export class VideoTableAttributes {
       'filename',
       'type',
       'fileUrl',
-      'onDisk',
+      'cached',
       'createdAt',
       'updatedAt'
     ]
@@ -287,6 +297,7 @@ export class VideoTableAttributes {
       'support',
       'duration',
       'views',
+      'downloads',
       'likes',
       'dislikes',
       'remote',
@@ -295,6 +306,7 @@ export class VideoTableAttributes {
       'url',
       'commentsPolicy',
       'downloadEnabled',
+      'embedPrivacyPolicy',
       'waitTranscoding',
       'state',
       'publishedAt',

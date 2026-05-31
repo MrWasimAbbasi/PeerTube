@@ -1,4 +1,5 @@
-/* eslint-disable @typescript-eslint/no-floating-promises */
+// Fix typing issue because superagent is referenced by supertest
+/// <reference types="superagent" />
 
 import { pick, queryParamsToObject } from '@peertube/peertube-core-utils'
 import { HttpStatusCode, HttpStatusCodeType } from '@peertube/peertube-models'
@@ -79,12 +80,12 @@ export function makeGetRequest (options: CommonRequestParams) {
   return buildRequest(req, { contentType: 'application/json', expectedStatus: HttpStatusCode.BAD_REQUEST_400, ...options })
 }
 
-export function makeHTMLRequest (url: string, path: string) {
+export function makeHTMLRequest (url: string, path: string, expectedStatus: HttpStatusCodeType = HttpStatusCode.OK_200) {
   return makeGetRequest({
     url,
     path,
     accept: 'text/html',
-    expectedStatus: HttpStatusCode.OK_200
+    expectedStatus
   })
 }
 
@@ -186,7 +187,7 @@ export function makePutBodyRequest (options: {
   fields: { [fieldName: string]: any }
   expectedStatus?: HttpStatusCodeType
   headers?: { [name: string]: string }
-}) {
+}): request.Test {
   const req = request(options.url).put(options.path)
     .send(options.fields)
 

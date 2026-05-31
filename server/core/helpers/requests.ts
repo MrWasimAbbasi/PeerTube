@@ -1,15 +1,8 @@
-import httpSignature from '@peertube/http-signature'
+import { signAsDraftToRequest } from '@misskey-dev/node-http-message-signatures'
 import { CONFIG } from '@server/initializers/config.js'
 import { createWriteStream } from 'fs'
 import { remove } from 'fs-extra/esm'
-import got, {
-  CancelableRequest,
-  OptionsInit,
-  OptionsOfTextResponseBody,
-  OptionsOfUnknownResponseBodyWrapped,
-  RequestError,
-  Response
-} from 'got'
+import got, { OptionsInit, OptionsOfTextResponseBody, OptionsOfUnknownResponseBodyWrapped, Request, RequestError, Response } from 'got'
 import { gotSsrf } from 'got-ssrf'
 import http from 'http'
 import https from 'https'
@@ -38,8 +31,6 @@ export type PeerTubeRequestOptions = {
   bodyKBLimit?: number // 1MB
 
   httpSignature?: {
-    algorithm: string
-    authorizationHeaderName: string
     keyId: string
     key: string
     headers: string[]
@@ -59,24 +50,32 @@ export const unsafeSSRFGot = got.extend({
 
   handlers: [
     (options, next) => {
-      const promiseOrStream = next(options) as CancelableRequest<any>
       const bodyKBLimit = options.context?.bodyKBLimit as number
       if (!bodyKBLimit) throw new Error('No KB limit for this request')
 
+      let controller: AbortController
+      let { signal } = options
+
+      if (!signal) {
+        controller = new AbortController()
+        signal = controller.signal
+        options.signal = signal
+      }
+
+      const promiseOrStream = next(options)
       const bodyLimit = bodyKBLimit * 1000
 
       void promiseOrStream.on('downloadProgress', progress => {
         if (progress.transferred > bodyLimit && progress.percent !== 1) {
           const message = `Exceeded the download limit of ${bodyLimit} B`
+          const error = new Error(message)
           logger.warn(message, lTags())
 
-          // CancelableRequest
-          if (promiseOrStream.cancel) {
-            promiseOrStream.cancel()
-            return
+          if (options.isStream) {
+            ;(promiseOrStream as Request).destroy(error)
+          } else {
+            controller?.abort(error)
           }
-
-          ;(promiseOrStream as any).destroy()
         }
       })
 
@@ -91,8 +90,8 @@ export const unsafeSSRFGot = got.extend({
         headers['host'] = buildUrl(options.url).host
       },
 
-      options => {
-        const httpSignatureOptions = options.context?.httpSignature
+      async options => {
+        const httpSignatureOptions = options.context?.httpSignature as PeerTubeRequestOptions['httpSignature']
 
         if (httpSignatureOptions) {
           const method = options.method ?? 'GET'
@@ -102,21 +101,20 @@ export const unsafeSSRFGot = got.extend({
             throw new Error(`Cannot sign request without method (${method}) or path (${path}) ${options}`)
           }
 
-          httpSignature.signRequest({
-            getHeader: function (header: string) {
-              const value = options.headers[header.toLowerCase()]
-
-              if (!value) logger.warn('Unknown header requested by http-signature.', { headers: options.headers, header })
-              return value
-            },
-
-            setHeader: function (header: string, value: string) {
-              options.headers[header] = value
-            },
-
+          const request = {
+            headers: options.headers,
             method,
-            path
-          }, httpSignatureOptions)
+            url: path
+          }
+
+          await signAsDraftToRequest(
+            request,
+            {
+              keyId: httpSignatureOptions.keyId,
+              privateKeyPem: httpSignatureOptions.key
+            },
+            httpSignatureOptions.headers
+          )
         }
       }
     ],
@@ -168,7 +166,7 @@ export async function doRequestAndSaveToFile (url: string, destPath: string, opt
 
   try {
     await pipelinePromise(
-      peertubeGot.stream(url, { ...gotOptions, isStream: true }),
+      peertubeGot.stream(url, gotOptions),
       outFile
     )
   } catch (err) {
@@ -182,7 +180,7 @@ export async function doRequestAndSaveToFile (url: string, destPath: string, opt
 export function generateRequestStream (url: string, options: PeerTubeRequestOptions = {}) {
   const gotOptions = buildGotOptions({ ...options, timeout: options.timeout ?? REQUEST_TIMEOUTS.DEFAULT })
 
-  return peertubeGot.stream(url, { ...gotOptions, isStream: true })
+  return peertubeGot.stream(url, gotOptions)
 }
 
 export function getProxyAgent () {

@@ -19,7 +19,7 @@ Create a `peertube` user with `/var/www/peertube` home:
 ::: code-group
 
 ```bash [GNU/Linux]
-sudo useradd -m -d /var/www/peertube -s /usr/sbin/nologin -p peertube peertube
+sudo useradd -m -d /var/www/peertube -s /usr/sbin/nologin peertube
 ```
 
 ```bash [FreeBSD]
@@ -87,11 +87,23 @@ sudo -u peertube unzip -q peertube-${VERSION}.zip && sudo -u peertube rm peertub
 
 Install Peertube:
 
-```bash
+::: code-group
+
+```bash [GNU/Linux]
 cd /var/www/peertube
 sudo -u peertube ln -s versions/peertube-${VERSION} ./peertube-latest
 cd ./peertube-latest && sudo -H -u peertube npm run install-node-dependencies -- --production
 ```
+
+```bash [FreeBSD]
+cd /var/www/peertube
+sudo -u peertube ln -s versions/peertube-${VERSION} ./peertube-latest
+cd ./peertube-latest && sudo -H -u peertube npm run install-node-dependencies -- --production
+sudo -u peertube pnpm add --workspace-root --no-lockfile --prod node-addon-api node-gyp
+sudo -u peertube SHARP_FORCE_GLOBAL_LIBVIPS=1 npm explore sharp -- npm run build
+```
+
+:::
 
 ### :wrench: PeerTube configuration
 
@@ -295,8 +307,25 @@ Now your instance is up you can:
 
 Run the upgrade script (the password it asks is PeerTube's database user password):
 
-```bash
+::: code-group
+
+```bash [GNU/Linux]
 cd /var/www/peertube/peertube-latest/scripts && sudo -H -u peertube ./upgrade.sh
+```
+
+```bash [FreeBSD]
+cd /var/www/peertube/peertube-latest/scripts && sudo -H -u peertube ./upgrade.sh
+sudo -u peertube pnpm add --workspace-root --no-lockfile --prod node-addon-api node-gyp
+sudo -u peertube SHARP_FORCE_GLOBAL_LIBVIPS=1 npm explore sharp -- npm run build
+```
+
+:::
+
+If you have `git` installed on your system, the upgrade will create a `production.yaml.new` file with differences marked as merge conflicts.
+Review this file and replace your existing `production.yaml` with it before restarting.
+
+```bash
+# Make sure you first updated your configuration per the note above
 sudo systemctl restart peertube # Or use your OS command to restart PeerTube if you don't use systemd
 ```
 

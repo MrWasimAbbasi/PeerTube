@@ -79,7 +79,7 @@ export class VideoBlockComponent extends FormReactive implements OnInit {
         : undefined
     }))
 
-    this.videoBlocklistService.blockVideo(options)
+    this.videoBlocklistService.blockVideos(options)
       .subscribe({
         next: () => {
           const message = formatICU(
@@ -100,7 +100,7 @@ export class VideoBlockComponent extends FormReactive implements OnInit {
           this.videoBlocked.emit()
         },
 
-        error: err => this.notifier.error(err.message)
+        error: err => this.notifier.handleError(err)
       })
   }
 }

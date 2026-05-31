@@ -1,6 +1,7 @@
 import { pick } from '@peertube/peertube-core-utils'
 import { HttpStatusCode, PluginType, UserCreate, UserCreateResult, UserRight, UserUpdate } from '@peertube/peertube-models'
 import { tokensRouter } from '@server/controllers/api/users/token.js'
+import { CONFIG } from '@server/initializers/config.js'
 import { getResetPasswordUrl } from '@server/lib/client-urls.js'
 import { Hooks } from '@server/lib/plugins/hooks.js'
 import { OAuthTokenModel } from '@server/models/oauth/oauth-token.js'
@@ -20,6 +21,7 @@ import {
   asyncMiddleware,
   asyncRetryTransactionMiddleware,
   authenticate,
+  buildRateLimiter,
   ensureUserHasRight,
   optionalAuthenticate,
   paginationValidator,
@@ -59,8 +61,14 @@ import {
 } from '@server/lib/ghl-signup-sync.js'
 import { QueryTypes } from 'sequelize'
 
+
 const auditLogger = auditLoggerFactory('users')
 const lTags = loggerTagsFactory('api', 'users')
+
+const askResetPasswordRateLimiter = buildRateLimiter({
+  windowMs: CONFIG.RATES_LIMIT.ASK_SEND_EMAIL.WINDOW_MS,
+  max: CONFIG.RATES_LIMIT.ASK_SEND_EMAIL.MAX
+})
 
 const usersRouter = express.Router()
 
@@ -135,7 +143,12 @@ usersRouter.delete(
   asyncMiddleware(removeUser)
 )
 
-usersRouter.post('/ask-reset-password', asyncMiddleware(usersAskResetPasswordValidator), asyncMiddleware(askResetUserPassword))
+usersRouter.post(
+  '/ask-reset-password',
+  askResetPasswordRateLimiter,
+  asyncMiddleware(usersAskResetPasswordValidator),
+  asyncMiddleware(askResetUserPassword)
+)
 
 usersRouter.post('/:id/reset-password', asyncMiddleware(usersResetPasswordValidator), asyncMiddleware(resetUserPassword))
 usersRouter.post('/onboarding', optionalAuthenticate, asyncMiddleware(saveSignupOnboarding))
@@ -240,7 +253,8 @@ async function listUsers (req: express.Request, res: express.Response) {
     count: req.query.count,
     sort: req.query.sort,
     search: req.query.search,
-    blocked: req.query.blocked
+    blocked: req.query.blocked,
+    role: req.query.role
   })
 
   return res.json(getFormattedObjects(resultList.data, resultList.total, { withAdminFlags: true }))

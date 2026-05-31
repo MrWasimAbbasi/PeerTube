@@ -5,10 +5,18 @@ import { ActorImageType } from '@peertube/peertube-models'
 import { mdToPlainText } from '@server/helpers/markdown.js'
 import { CONFIG } from '@server/initializers/config.js'
 import { WEBSERVER } from '@server/initializers/constants.js'
+import { regenerateActorImageFiles } from '@server/lib/local-actor.js'
 import { ServerConfigManager } from '@server/lib/server-config-manager.js'
 import { getServerActor } from '@server/models/application/application.js'
 import { UserModel } from '@server/models/user/user.js'
-import { MAccountDefault, MChannelBannerAccountDefault, MUser, MVideoFullLight } from '@server/types/models/index.js'
+import {
+  MAccountDefault,
+  MChannelBannerAccountDefault,
+  MChannelDefault,
+  MUser,
+  MVideo,
+  MVideoPlaylistFull
+} from '@server/types/models/index.js'
 import express from 'express'
 
 export async function initFeed (parameters: {
@@ -111,13 +119,14 @@ export function sendFeed (feed: Feed, req: express.Request, res: express.Respons
 }
 
 export async function buildFeedMetadata (options: {
+  videoPlaylist?: MVideoPlaylistFull
   videoChannel?: MChannelBannerAccountDefault
   account?: MAccountDefault
-  video?: MVideoFullLight
+  video?: MVideo
 }) {
-  const { video, videoChannel, account } = options
+  const { videoPlaylist, video, videoChannel, account } = options
 
-  let imageUrl = ServerConfigManager.Instance.getLogoUrl(await getServerActor(), 512)
+  let imageUrl = ServerConfigManager.Instance.getLogoUrl(await getServerActor(), 1500)
   let ownerImageUrl: string
   let name: string
   let description: string
@@ -126,14 +135,32 @@ export async function buildFeedMetadata (options: {
   let ownerLink: string
   let user: MUser
 
-  if (videoChannel) {
+  if (videoPlaylist) {
+    name = videoPlaylist.name
+    description = videoPlaylist.description
+    link = WEBSERVER.URL + videoPlaylist.getWatchStaticPath()
+
+    const thumbnail = videoPlaylist.getBestThumbnail('1:1')
+    if (thumbnail) {
+      imageUrl = thumbnail?.getLocalFileUrl()
+    }
+
+    const channel = videoPlaylist.VideoChannel
+    ownerLink = channel.getClientUrl()
+
+    if (channel.Actor.hasImage(ActorImageType.AVATAR)) {
+      ownerImageUrl = await getOrGenerateActorImageUrl(channel)
+    }
+
+    user = await UserModel.loadById(videoPlaylist.OwnerAccount.userId)
+  } else if (videoChannel) {
     name = videoChannel.getDisplayName()
     description = videoChannel.description
     ownerLink = videoChannel.getClientUrl()
     link = ownerLink
 
     if (videoChannel.Actor.hasImage(ActorImageType.AVATAR)) {
-      imageUrl = WEBSERVER.URL + videoChannel.Actor.getMaxQualityImage(ActorImageType.AVATAR).getStaticPath()
+      imageUrl = await getOrGenerateActorImageUrl(videoChannel)
       ownerImageUrl = imageUrl
     }
 
@@ -145,7 +172,7 @@ export async function buildFeedMetadata (options: {
     link = ownerLink
 
     if (account.Actor.hasImage(ActorImageType.AVATAR)) {
-      imageUrl = WEBSERVER.URL + account.Actor.getMaxQualityImage(ActorImageType.AVATAR).getStaticPath()
+      imageUrl = await getOrGenerateActorImageUrl(account)
       ownerImageUrl = imageUrl
     }
 
@@ -167,4 +194,21 @@ export async function buildFeedMetadata (options: {
   }
 
   return { name, description, imageUrl, ownerImageUrl, email, link, ownerLink }
+}
+
+// ---------------------------------------------------------------------------
+// Private
+// ---------------------------------------------------------------------------
+
+async function getOrGenerateActorImageUrl (accountOrChannel: MChannelDefault | MAccountDefault) {
+  let image = accountOrChannel.Actor.getMaxQualityImage(ActorImageType.AVATAR)
+  if (!image) throw new Error('No avatar image found for the account or channel')
+
+  if (accountOrChannel.Actor.isLocal() && image.width < 1500) {
+    await regenerateActorImageFiles({ accountOrChannel, type: ActorImageType.AVATAR })
+  }
+
+  image = accountOrChannel.Actor.getMaxQualityImage(ActorImageType.AVATAR)
+
+  return image.getLocalFileUrl()
 }

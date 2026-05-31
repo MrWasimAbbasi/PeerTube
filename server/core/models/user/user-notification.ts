@@ -1,4 +1,4 @@
-import { forceNumber, maxBy } from '@peertube/peertube-core-utils'
+import { exists, forceNumber, maxBy } from '@peertube/peertube-core-utils'
 import type { UserNotification, UserNotificationData, UserNotificationType_Type } from '@peertube/peertube-models'
 import { uuidToShort } from '@peertube/peertube-node-utils'
 import { UserNotificationIncludes, UserNotificationModelForApi } from '@server/types/models/user/index.js'
@@ -9,7 +9,6 @@ import { isUserNotificationTypeValid } from '../../helpers/custom-validators/use
 import { AbuseModel } from '../abuse/abuse.js'
 import { AccountModel } from '../account/account.js'
 import { ActorFollowModel } from '../actor/actor-follow.js'
-import { ActorImageModel } from '../actor/actor-image.js'
 import { ApplicationModel } from '../application/application.js'
 import { PluginModel } from '../server/plugin.js'
 import { SequelizeModel, throwIfNotValid } from '../shared/index.js'
@@ -18,6 +17,7 @@ import { VideoBlacklistModel } from '../video/video-blacklist.js'
 import { VideoCaptionModel } from '../video/video-caption.js'
 import { VideoChannelCollaboratorModel } from '../video/video-channel-collaborator.js'
 import { VideoCommentModel } from '../video/video-comment.js'
+import { ChangeOwnershipModel } from '../video/change-ownership.js'
 import { VideoImportModel } from '../video/video-import.js'
 import { VideoModel } from '../video/video.js'
 import { UserNotificationListQueryBuilder } from './sql/user-notification/user-notification-list-query-builder.js'
@@ -114,6 +114,22 @@ import { UserModel } from './user.js'
       fields: [ 'channelCollaboratorId' ],
       where: {
         channelCollaboratorId: {
+          [Op.ne]: null
+        }
+      }
+    },
+    {
+      fields: [ 'videoCaptionId' ],
+      where: {
+        videoCaptionId: {
+          [Op.ne]: null
+        }
+      }
+    },
+    {
+      fields: [ 'changeOwnershipId' ],
+      where: {
+        changeOwnershipId: {
           [Op.ne]: null
         }
       }
@@ -299,6 +315,18 @@ export class UserNotificationModel extends SequelizeModel<UserNotificationModel>
   })
   declare VideoChannelCollaborator: Awaited<VideoChannelCollaboratorModel>
 
+  @ForeignKey(() => ChangeOwnershipModel)
+  @Column
+  declare changeOwnershipId: number
+
+  @BelongsTo(() => ChangeOwnershipModel, {
+    foreignKey: {
+      allowNull: true
+    },
+    onDelete: 'cascade'
+  })
+  declare ChangeOwnership: Awaited<ChangeOwnershipModel>
+
   static listForApi (options: {
     userId: number
     start: number
@@ -360,19 +388,24 @@ export class UserNotificationModel extends SequelizeModel<UserNotificationModel>
     forUserId?: number
   }) {
     const id = forceNumber(options.id)
+    const bind: { id: number, forUserId?: number } = { id }
+
+    if (exists(options.forUserId)) {
+      bind.forUserId = options.forUserId
+    }
 
     function buildAccountWhereQuery (base: string) {
-      const whereSuffix = options.forUserId
-        ? ` AND "userNotification"."userId" = ${options.forUserId}`
+      const whereSuffix = exists(options.forUserId)
+        ? ' AND "userNotification"."userId" = $forUserId'
         : ''
 
       if (options.type === 'account') {
         return base +
-          ` WHERE "account"."id" = ${id} ${whereSuffix}`
+          ` WHERE "account"."id" = $id ${whereSuffix}`
       }
 
       return base +
-        ` WHERE "actor"."serverId" = ${id} ${whereSuffix}`
+        ` WHERE "actor"."serverId" = $id ${whereSuffix}`
     }
 
     const queries = [
@@ -414,12 +447,20 @@ export class UserNotificationModel extends SequelizeModel<UserNotificationModel>
           `INNER JOIN "videoChannel" ON "videoChannel".id = "videoChannelCollaborator"."channelId" ` +
           `INNER JOIN "account" ON "videoChannel"."accountId" = "account"."id" ` +
           `INNER JOIN actor ON "actor"."accountId" = "account"."id" `
+      ),
+
+      // Remove notifications from muted accounts that sent ownership changer requests
+      buildAccountWhereQuery(
+        `SELECT "userNotification"."id" FROM "userNotification" ` +
+          `INNER JOIN "changeOwnership" ON "changeOwnership".id = "userNotification"."changeOwnershipId" ` +
+          `INNER JOIN "account" ON "changeOwnership"."initiatorAccountId" = "account"."id" ` +
+          `INNER JOIN actor ON "actor"."accountId" = "account"."id" `
       )
     ]
 
     const query = `DELETE FROM "userNotification" WHERE id IN (${queries.join(' UNION ')})`
 
-    return UserNotificationModel.sequelize.query(query)
+    return UserNotificationModel.sequelize.query(query, { bind })
   }
 
   toFormattedJSON (this: UserNotificationModelForApi): UserNotification {
@@ -530,6 +571,26 @@ export class UserNotificationModel extends SequelizeModel<UserNotificationModel>
       }
       : undefined
 
+    const changeOwnership = this.ChangeOwnership
+      ? {
+        id: this.ChangeOwnership.id,
+        state: {
+          id: this.ChangeOwnership.state,
+          label: ChangeOwnershipModel.getStateLabel(this.ChangeOwnership.state)
+        },
+        initiatorAccount: this.formatActor(this.ChangeOwnership.Initiator),
+        nextOwnerAccount: this.formatActor(this.ChangeOwnership.NextOwner),
+
+        video: this.ChangeOwnership.Video
+          ? this.formatVideo(this.ChangeOwnership.Video)
+          : undefined,
+
+        channel: this.ChangeOwnership.VideoChannel
+          ? this.formatActor(this.ChangeOwnership.VideoChannel)
+          : undefined
+      }
+      : undefined
+
     return {
       id: this.id,
       type: this.type,
@@ -547,6 +608,7 @@ export class UserNotificationModel extends SequelizeModel<UserNotificationModel>
       registration,
       videoCaption,
       videoChannelCollaborator,
+      changeOwnership,
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.updatedAt.toISOString()
     }
@@ -618,7 +680,7 @@ export class UserNotificationModel extends SequelizeModel<UserNotificationModel>
 
   formatAvatar (a: UserNotificationIncludes.ActorImageInclude) {
     return {
-      fileUrl: ActorImageModel.getImageUrl(a),
+      fileUrl: a.getLocalFileUrl(),
       path: a.getStaticPath(),
       width: a.width
     }

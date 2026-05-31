@@ -9,6 +9,7 @@
     [displayWatchLaterPlaylist]="isWatchLaterPlaylistDisplayed()"
     [inWatchLaterPlaylist]="inWatchLaterPlaylist"
     (watchLaterClick)="onWatchLaterClick($event)"
+    [sizes]="thumbnailSizes() || '280px'"
   >
     <!-- Don't use use imbricated @if that seems broken with content projection (Angular 20.3) -->
     @if (displayOptions().privacyLabel && isUnlistedVideo()) {
@@ -104,7 +105,7 @@
             (videoRemoved)="onVideoRemoved()"
             (videoBlocked)="onVideoBlocked()"
             (videoUnblocked)="onVideoUnblocked()"
-            (videoAccountMuted)="onVideoAccountMuted()"
+            (muted)="onMuted()"
           ></my-video-actions-dropdown>
         }
       </div>
