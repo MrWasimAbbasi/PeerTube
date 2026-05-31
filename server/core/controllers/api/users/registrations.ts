@@ -1,5 +1,4 @@
 import { pick } from '@peertube/peertube-core-utils'
-import { USER_REGISTRATION_STATES } from '@server/initializers/constants.js'
 import {
   HttpStatusCode,
   UserRegister,
