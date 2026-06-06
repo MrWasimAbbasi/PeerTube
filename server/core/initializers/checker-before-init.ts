@@ -23,6 +23,10 @@ export function checkMissedConfig () {
     'database.username',
     'database.password',
     'database.pool.max',
+    'database.ssl_settings.reject_unauthorized',
+    'database.ssl_settings.ca',
+    'database.ssl_settings.cert',
+    'database.ssl_settings.key',
     'smtp.hostname',
     'smtp.port',
     'smtp.username',
@@ -61,6 +65,7 @@ export function checkMissedConfig () {
     'open_telemetry.tracing.jaeger_exporter.endpoint',
     'open_telemetry.metrics.http_request_duration.enabled',
     'user.history.videos.enabled',
+    'user.disable_root_auth',
     'user.video_quota',
     'user.video_quota_daily',
     'user.password_constraints.min_length',
@@ -70,10 +75,6 @@ export function checkMissedConfig () {
     'csp.report_uri',
     'security.frameguard.enabled',
     'security.powered_by_header.enabled',
-    'cache.previews.size',
-    'cache.captions.size',
-    'cache.torrents.size',
-    'cache.storyboards.size',
     'admin.email',
     'contact_form.enabled',
     'signup.enabled',
@@ -89,6 +90,7 @@ export function checkMissedConfig () {
     'transcoding.original_file.keep',
     'transcoding.threads',
     'transcoding.allow_additional_extensions',
+    'transcoding.always_transcode_podcast_optimized_audio',
     'transcoding.web_videos.enabled',
     'transcoding.hls.enabled',
     'transcoding.profile',
@@ -118,6 +120,8 @@ export function checkMissedConfig () {
     'import.videos.timeout',
     'import.videos.http.force_ipv4',
     'import.videos.http.proxies',
+    'import.videos.http.cookies.enabled',
+    'import.videos.http.youtube_dl_additional_args',
     'import.video_channel_synchronization.enabled',
     'import.video_channel_synchronization.max_per_user',
     'import.video_channel_synchronization.check_interval',
@@ -190,6 +194,7 @@ export function checkMissedConfig () {
     'object_storage.enabled',
     'object_storage.endpoint',
     'object_storage.region',
+    'object_storage.force_path_style',
     'object_storage.upload_acl.public',
     'object_storage.upload_acl.private',
     'object_storage.proxy.proxify_private_files',
@@ -258,9 +263,12 @@ export function checkMissedConfig () {
     'live.transcoding.always_transcode_original_resolution',
     'live.transcoding.fps.max',
     'live.transcoding.remote_runners.enabled',
+    'live.dvr.max_window',
     'storyboards.enabled',
     'webrtc.stun_servers',
     'nsfw_flags_settings.enabled',
+    'download.max_total_bytes_per_second',
+    'download.max_bytes_per_ip_per_second',
     'download_generate_video.max_parallel_downloads',
     'video_comments.accept_remote_comments'
   ]
@@ -269,7 +277,7 @@ export function checkMissedConfig () {
     [ // set
       [ 'redis.hostname', 'redis.port' ], // alternative
       [ 'redis.socket' ],
-      [ 'redis.sentinel.master_name', 'redis.sentinel.sentinels[0].hostname', 'redis.sentinel.sentinels[0].port' ]
+      [ 'redis.sentinel.master_name', 'redis.sentinel.sentinels[0].host', 'redis.sentinel.sentinels[0].port' ]
     ]
   ]
   const miss: string[] = []
@@ -326,15 +334,11 @@ export function checkNodeVersion () {
 
   logger.debug(`Checking NodeJS version ${v}`)
 
-  if (major < 20) {
-    throw new Error(`Your NodeJS version ${v} is not supported. Please upgrade.`)
-  }
-
-  if (major === 20 && minor < 19) {
-    throw new Error(`NodeJS v20.19 and above is required`)
+  if (major < 22) {
+    throw new Error(`Your NodeJS version ${v} is not supported. Please upgrade to NodeJS 22 or NodeJS 24`)
   }
 
   if (major === 22 && minor < 12) {
-    throw new Error(`NodeJS v22.12 and above is required`)
+    throw new Error(`NodeJS >= v22.12 or NodeJS 24 is required`)
   }
 }

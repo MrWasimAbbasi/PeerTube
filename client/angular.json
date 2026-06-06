@@ -137,6 +137,10 @@
             "translation": "src/locale/angular.vi-VN.xlf",
             "baseHref": "/client/vi-VN/"
           },
+          "ka": {
+            "translation": "src/locale/angular.ka.xlf",
+            "baseHref": "/client/ka/"
+          },
           "kab": {
             "translation": "src/locale/angular.kab.xlf",
             "baseHref": "/client/kab/"
@@ -156,6 +160,14 @@
           "is": {
             "translation": "src/locale/angular.is.xlf",
             "baseHref": "/client/is/"
+          },
+          "ro": {
+            "translation": "src/locale/angular.ro.xlf",
+            "baseHref": "/client/ro/"
+          },
+          "ko": {
+            "translation": "src/locale/angular.ko-KR.xlf",
+            "baseHref": "/client/ko-KR/"
           },
           "uk": {
             "translation": "src/locale/angular.uk-UA.xlf",
@@ -185,7 +197,7 @@
                 "."
               ],
               "sass": {
-                "silenceDeprecations": [ "import", "color-functions", "global-builtin" ]
+                "silenceDeprecations": [ "import", "color-functions", "global-builtin", "if-function" ]
               }
             },
             "assets": [

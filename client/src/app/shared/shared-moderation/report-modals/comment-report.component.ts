@@ -64,7 +64,7 @@ export class CommentReportComponent extends FormReactive implements OnInit {
       predefinedReasons: mapValues(abusePredefinedReasonsMap, _ => null as any)
     })
 
-    this.predefinedReasons = this.abuseService.getPrefefinedReasons('comment')
+    this.predefinedReasons = this.abuseService.getPredefinedReasons('comment')
   }
 
   show () {
@@ -92,7 +92,7 @@ export class CommentReportComponent extends FormReactive implements OnInit {
         this.hide()
       },
 
-      error: err => this.notifier.error(err.message)
+      error: err => this.notifier.handleError(err)
     })
   }
 

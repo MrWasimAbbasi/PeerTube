@@ -1,6 +1,6 @@
-/* eslint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
+/* oxlint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
 
-import { VideoCreateResult } from '@peertube/peertube-models'
+import { VideoCommentForAdminOrUser, VideoCreateResult } from '@peertube/peertube-models'
 import {
   CommentsCommand,
   PeerTubeServer,
@@ -315,6 +315,43 @@ describe('Test video comments', function () {
       }
     })
 
+    it('Should filter instance comments by includeMuted', async function () {
+      await server.blocklist.addToServerBlocklist({ account: 'user1@' + server.host })
+
+      const findUserComment = (data: VideoCommentForAdminOrUser[]) => data.find(c => c.account.name === 'user1')
+
+      {
+        const { total, data } = await command.listForAdmin({ includeMuted: false })
+
+        expect(total).to.be.greaterThan(0)
+        expect(data).to.have.lengthOf(total)
+
+        expect(findUserComment(data)).to.not.exist
+      }
+
+      {
+        const { total, data } = await command.listForAdmin({ includeMuted: true })
+
+        expect(total).to.be.greaterThan(0)
+        expect(data).to.have.lengthOf(total)
+
+        expect(findUserComment(data)).to.exist
+      }
+
+      // Default is false
+
+      {
+        const { total, data } = await command.listForAdmin()
+
+        expect(total).to.be.greaterThan(0)
+        expect(data).to.have.lengthOf(total)
+
+        expect(findUserComment(data)).to.not.exist
+      }
+
+      await server.blocklist.removeFromServerBlocklist({ account: 'user1@' + server.host })
+    })
+
     it('Should search comments by account', async function () {
       for (const fn of listFunctions()) {
         const { total, data } = await fn({ searchAccount: 'user' })
@@ -456,6 +493,8 @@ describe('Test video comments', function () {
       video1 = await server.videos.quickUpload({ name: 'video on server 1' })
       video2 = await server2.videos.quickUpload({ name: 'video on server 2' })
 
+      await waitJobs([ server, server2 ])
+
       await server2.comments.createThread({ videoId: video1.uuid, text: 'comment on server 2' })
       await server2.comments.createThread({ videoId: video2.uuid, text: 'comment on server 2' })
 
@@ -521,6 +560,10 @@ describe('Test video comments', function () {
         const threads = await server.comments.listThreads({ videoId: video3.uuid })
         expect(threads.total).to.equal(0)
       }
+    })
+
+    after(async function () {
+      await cleanupTests([ server2, server3 ])
     })
   })
 

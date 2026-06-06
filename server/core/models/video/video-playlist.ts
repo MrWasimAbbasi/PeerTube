@@ -1,19 +1,24 @@
-import { buildPlaylistEmbedPath, buildPlaylistWatchPath } from '@peertube/peertube-core-utils'
+import { buildPlaylistEmbedPath, buildPlaylistWatchPath, maxBy } from '@peertube/peertube-core-utils'
 import {
-  ActivityIconObject,
   PlaylistObject,
+  ThumbnailAspectRatio,
   VideoPlaylist,
   VideoPlaylistPrivacy,
   VideoPlaylistType,
   type VideoPlaylistPrivacyType,
   type VideoPlaylistType_Type
 } from '@peertube/peertube-models'
-import { buildUUID, uuidToShort } from '@peertube/peertube-node-utils'
+import { uuidToShort } from '@peertube/peertube-node-utils'
+import { generateImageFilename } from '@server/helpers/image-utils.js'
 import { activityPubCollectionPagination } from '@server/lib/activitypub/collection.js'
+import { InternalEventEmitter } from '@server/lib/internal-event-emitter.js'
 import { MAccountId, MChannelId, MVideoPlaylistElement } from '@server/types/models/index.js'
 import { join } from 'path'
 import { FindOptions, Op, Transaction, literal } from 'sequelize'
 import {
+  AfterCreate,
+  AfterDestroy,
+  AfterUpdate,
   AllowNull,
   BelongsTo,
   Column,
@@ -22,7 +27,6 @@ import {
   Default,
   ForeignKey,
   HasMany,
-  HasOne,
   Is,
   IsUUID,
   Scopes,
@@ -39,7 +43,6 @@ import {
   ACTIVITY_PUB,
   CONSTRAINTS_FIELDS,
   LAZY_STATIC_PATHS,
-  THUMBNAILS_SIZE,
   USER_EXPORT_MAX_ITEMS,
   VIDEO_PLAYLIST_PRIVACIES,
   VIDEO_PLAYLIST_TYPES,
@@ -47,13 +50,14 @@ import {
 } from '../../initializers/constants.js'
 import { MThumbnail } from '../../types/models/video/thumbnail.js'
 import {
-  MVideoPlaylist,
   MVideoPlaylistAP,
   MVideoPlaylistAccountThumbnail,
   MVideoPlaylistFormattable,
   MVideoPlaylistFull,
   MVideoPlaylistFullSummary,
-  MVideoPlaylistSummaryWithElements
+  MVideoPlaylistSummaryWithElements,
+  MVideoPlaylistThumbnail,
+  type MVideoPlaylist
 } from '../../types/models/video/video-playlist.js'
 import { AccountModel, ScopeNames as AccountScopeNames } from '../account/account.js'
 import { ActorModel } from '../actor/actor.js'
@@ -69,6 +73,7 @@ import {
 import { getNextPositionOf, increasePositionOf, reassignPositionOf } from '../shared/position.js'
 import { ListVideoPlaylistsOptions, VideoPlaylistListQueryBuilder } from './sql/playlist/video-playlist-list-query-builder.js'
 import { ThumbnailModel } from './thumbnail.js'
+import { VideoChannelCollaboratorModel } from './video-channel-collaborator.js'
 import { VideoChannelModel, ScopeNames as VideoChannelScopeNames } from './video-channel.js'
 import { VideoPlaylistElementModel } from './video-playlist-element.js'
 
@@ -228,7 +233,7 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
   })
   declare VideoPlaylistElements: Awaited<VideoPlaylistElementModel>[]
 
-  @HasOne(() => ThumbnailModel, {
+  @HasMany(() => ThumbnailModel, {
     foreignKey: {
       name: 'videoPlaylistId',
       allowNull: true
@@ -236,7 +241,24 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
     onDelete: 'CASCADE',
     hooks: true
   })
-  declare Thumbnail: Awaited<ThumbnailModel>
+  declare Thumbnails: Awaited<ThumbnailModel>[]
+
+  // ---------------------------------------------------------------------------
+
+  @AfterCreate
+  static notifyCreate (playlist: MVideoPlaylist) {
+    InternalEventEmitter.Instance.emit('playlist-created', { playlist })
+  }
+
+  @AfterUpdate
+  static notifyUpdate (playlist: MVideoPlaylist) {
+    InternalEventEmitter.Instance.emit('playlist-updated', { playlist })
+  }
+
+  @AfterDestroy
+  static notifyDestroy (playlist: MVideoPlaylist) {
+    InternalEventEmitter.Instance.emit('playlist-deleted', { playlist })
+  }
 
   // ---------------------------------------------------------------------------
 
@@ -313,27 +335,48 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
     }))
   }
 
-  static listPlaylistSummariesOf (accountId: number, videoIds: number[]): Promise<MVideoPlaylistSummaryWithElements[]> {
-    const query = {
-      attributes: [ 'id', 'name', 'uuid' ],
+  static async listPlaylistSummariesOf (accountId: number, videoIds: number[]): Promise<MVideoPlaylistSummaryWithElements[]> {
+    const elementsInclude = {
+      attributes: [ 'id', 'videoId', 'startTimestamp', 'stopTimestamp' ],
+      model: VideoPlaylistElementModel.unscoped(),
       where: {
-        ownerAccountId: accountId
-      },
-      include: [
-        {
-          attributes: [ 'id', 'videoId', 'startTimestamp', 'stopTimestamp' ],
-          model: VideoPlaylistElementModel.unscoped(),
-          where: {
-            videoId: {
-              [Op.in]: videoIds
-            }
-          },
-          required: true
+        videoId: {
+          [Op.in]: videoIds
         }
-      ]
+      },
+      required: true
     }
 
-    return VideoPlaylistModel.findAll(query)
+    const attributes = [ 'id', 'name', 'uuid' ]
+
+    const owned = await VideoPlaylistModel.findAll({
+      attributes,
+      where: { ownerAccountId: accountId },
+      include: [ elementsInclude ]
+    })
+
+    const collaborations = await VideoPlaylistModel.findAll({
+      attributes,
+      include: [
+        elementsInclude,
+
+        {
+          model: VideoChannelModel.unscoped(),
+          required: true,
+          include: [
+            {
+              model: VideoChannelCollaboratorModel.unscoped(),
+              required: true,
+              where: {
+                accountId
+              }
+            }
+          ]
+        }
+      ]
+    })
+
+    return [ ...owned, ...collaborations ]
   }
 
   static listPlaylistForExport (accountId: number): Promise<MVideoPlaylistFull[]> {
@@ -357,6 +400,32 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
         limit: 150,
         transaction
       })
+  }
+
+  static async listLocalIds (): Promise<number[]> {
+    const rows = await VideoPlaylistModel.unscoped().findAll({
+      attributes: [ 'id' ],
+      raw: true,
+      include: [
+        {
+          attributes: [],
+          model: AccountModel.unscoped(),
+          required: true,
+          include: [
+            {
+              attributes: [],
+              model: ActorModel.unscoped(),
+              required: true,
+              where: {
+                serverId: null
+              }
+            }
+          ]
+        }
+      ]
+    })
+
+    return rows.map(r => r.id)
   }
 
   // ---------------------------------------------------------------------------
@@ -529,18 +598,68 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
     }, query)
   }
 
-  async setAndSaveThumbnail (thumbnail: MThumbnail, t: Transaction) {
-    thumbnail.videoPlaylistId = this.id
+  // ---------------------------------------------------------------------------
 
-    this.Thumbnail = await thumbnail.save({ transaction: t })
+  static updateOwnerOfChannelPlaylists (options: {
+    currentOwnerId: number
+    videoChannelId: number
+    nextOwnerId: number
+    transaction: Transaction
+  }) {
+    const { currentOwnerId, nextOwnerId, videoChannelId, transaction } = options
+
+    const query = {
+      where: {
+        ownerAccountId: currentOwnerId,
+        videoChannelId
+      },
+      transaction
+    }
+
+    return VideoPlaylistModel.update({ ownerAccountId: nextOwnerId }, query)
+  }
+
+  // ---------------------------------------------------------------------------
+
+  async replaceAndSaveThumbnails (thumbnails: MThumbnail[], transaction?: Transaction) {
+    if (thumbnails.length === 0) {
+      throw new Error('Cannot replace thumbnails with an empty array, at least one thumbnail is required')
+    }
+
+    let oldThumbnails = Array.isArray(this.Thumbnails)
+      ? [ ...this.Thumbnails ]
+      : []
+
+    this.Thumbnails = []
+
+    for (const thumbnail of thumbnails) {
+      thumbnail.videoPlaylistId = this.id
+
+      const savedThumbnail = await thumbnail.save({ transaction })
+      oldThumbnails = oldThumbnails.filter(t => t.id !== savedThumbnail.id)
+
+      this.Thumbnails.push(savedThumbnail)
+    }
+
+    for (const oldThumbnail of oldThumbnails) {
+      await oldThumbnail.destroy({ transaction })
+    }
+  }
+
+  async removeThumbnails (t: Transaction) {
+    for (const thumbnail of this.Thumbnails) {
+      await thumbnail.destroy({ transaction: t })
+    }
+
+    this.Thumbnails = []
   }
 
   hasThumbnail () {
-    return !!this.Thumbnail
+    return this.Thumbnails.length !== 0
   }
 
   hasGeneratedThumbnail () {
-    return this.hasThumbnail() && this.Thumbnail.automaticallyGenerated === true
+    return this.Thumbnails.some(t => t.automaticallyGenerated === true)
   }
 
   shouldGenerateThumbnailWithNewElement (newElement: MVideoPlaylistElement) {
@@ -550,23 +669,43 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
     return false
   }
 
-  generateThumbnailName () {
-    const extension = '.jpg'
-
-    return 'playlist-' + buildUUID() + extension
+  generateThumbnailName (extension: string) {
+    return 'playlist-' + generateImageFilename(extension)
   }
 
-  getThumbnailUrl () {
-    if (!this.hasThumbnail()) return null
+  getBestThumbnail (
+    this: Pick<MVideoPlaylistThumbnail, 'Thumbnails' | 'filterThumbnails'>,
+    ratio: ThumbnailAspectRatio,
+    maxWidth?: number
+  ) {
+    if (!this.Thumbnails || this.Thumbnails.length === 0) return undefined
 
-    return WEBSERVER.URL + LAZY_STATIC_PATHS.THUMBNAILS + this.Thumbnail.filename
+    return maxBy(this.filterThumbnails(ratio, maxWidth), 'width')
+  }
+
+  filterThumbnails (this: Pick<MVideoPlaylistThumbnail, 'Thumbnails'>, ratio: ThumbnailAspectRatio, maxWidth?: number) {
+    if (!this.Thumbnails) return []
+
+    return this.Thumbnails.filter(t => t.aspectRatio === ratio && (!maxWidth || t.width <= maxWidth))
+  }
+
+  // ---------------------------------------------------------------------------
+
+  getThumbnailUrl () {
+    const staticPath = this.getThumbnailStaticPath()
+    if (!staticPath) return null
+
+    return WEBSERVER.URL + staticPath
   }
 
   getThumbnailStaticPath () {
-    if (!this.hasThumbnail()) return null
+    const thumbnail = this.getBestThumbnail('16:9', 300)
+    if (!thumbnail) return null
 
-    return join(LAZY_STATIC_PATHS.THUMBNAILS, this.Thumbnail.filename)
+    return join(LAZY_STATIC_PATHS.THUMBNAILS, thumbnail.filename)
   }
+
+  // ---------------------------------------------------------------------------
 
   getWatchStaticPath () {
     return buildPlaylistWatchPath({ shortUUID: uuidToShort(this.uuid) })
@@ -639,6 +778,8 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
       },
 
       thumbnailPath: this.getThumbnailStaticPath(),
+      thumbnails: this.Thumbnails.map(t => t.toFormattedJSON()),
+
       embedPath: this.getEmbedStaticPath(),
 
       type: {
@@ -665,21 +806,19 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
       return VideoPlaylistElementModel.listUrlsOfForAP(this.id, start, count, t)
     }
 
-    let icon: ActivityIconObject
-    if (this.hasThumbnail()) {
-      icon = {
-        type: 'Image' as 'Image',
-        url: this.getThumbnailUrl(),
-        mediaType: 'image/jpeg' as 'image/jpeg',
-        width: THUMBNAILS_SIZE.width,
-        height: THUMBNAILS_SIZE.height
-      }
-    }
+    // TODO: send an array of icons in 9.0
+    const thumbnail = this.getBestThumbnail('16:9', 300)
+    const icon = thumbnail
+      ? thumbnail.toActivityPubObject()
+      : undefined
 
     return activityPubCollectionPagination(this.url, handler, page)
       .then(o => {
         return Object.assign(o, {
           type: 'Playlist' as 'Playlist',
+
+          audience: this.VideoChannel?.Actor.url,
+
           name: this.name,
           content: this.description,
           mediaType: 'text/markdown' as 'text/markdown',
@@ -687,7 +826,9 @@ export class VideoPlaylistModel extends SequelizeModel<VideoPlaylistModel> {
           videoChannelPosition: this.videoChannelPosition,
           published: this.createdAt.toISOString(),
           updated: this.updatedAt.toISOString(),
-          attributedTo: this.VideoChannel ? [ this.VideoChannel.Actor.url ] : [],
+          attributedTo: process.env.FEP_1B12_ONLY !== 'true' && this.VideoChannel
+            ? [ this.VideoChannel.Actor.url ]
+            : [],
           icon
         })
       })

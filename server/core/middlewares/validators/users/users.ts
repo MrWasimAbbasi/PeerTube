@@ -1,5 +1,5 @@
-import { arrayify, forceNumber } from '@peertube/peertube-core-utils'
-import { HttpStatusCode, ServerErrorCode, UserRole, UserUpdateMe } from '@peertube/peertube-models'
+import { forceNumber } from '@peertube/peertube-core-utils'
+import { HttpStatusCode, ServerErrorCode, UserRole, UserRoleType, UserUpdateMe } from '@peertube/peertube-models'
 import { isStringArray } from '@server/helpers/custom-validators/search.js'
 import { isNSFWFlagsValid } from '@server/helpers/custom-validators/videos.js'
 import { loadReservedActorName } from '@server/lib/local-actor.js'
@@ -7,7 +7,7 @@ import { Hooks } from '@server/lib/plugins/hooks.js'
 import { MUser } from '@server/types/models/user/user.js'
 import express from 'express'
 import { body, param, query } from 'express-validator'
-import { exists, isIdValid, toBooleanOrNull, toIntOrNull } from '../../../helpers/custom-validators/misc.js'
+import { exists, isIdValid, toArray, toBooleanOrNull, toIntOrNull } from '../../../helpers/custom-validators/misc.js'
 import { isThemeNameValid } from '../../../helpers/custom-validators/plugins.js'
 import {
   isUserAdminFlagsValid,
@@ -52,6 +52,10 @@ export const usersListValidator = [
     .customSanitizer(toBooleanOrNull)
     .isBoolean().withMessage('Should be a valid blocked boolean'),
 
+  query('role')
+    .optional()
+    .custom(isUserRoleValid),
+
   (req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (areValidationErrors(req, res)) return
 
@@ -92,13 +96,7 @@ export const usersAddValidator = [
     if (areValidationErrors(req, res, { omitBodyLog: true })) return
     if (!await checkUsernameOrEmailDoNotAlreadyExist({ username: req.body.username, email: req.body.email, req, res })) return
 
-    const authUser = res.locals.oauth.token.User
-    if (authUser.role !== UserRole.ADMINISTRATOR && req.body.role !== UserRole.USER) {
-      return res.fail({
-        status: HttpStatusCode.FORBIDDEN_403,
-        message: 'You can only create users (and not administrators or moderators)'
-      })
-    }
+    if (!checkCanSetRole(req.body.role, res)) return
 
     if (req.body.channelName) {
       if (req.body.channelName === req.body.username) {
@@ -209,6 +207,7 @@ export const usersUpdateValidator = [
     }
 
     if (!checkCanModerate(user, res)) return
+    if (req.body.role && !checkCanSetRole(req.body.role, res)) return
 
     if (
       req.body.email &&
@@ -304,23 +303,25 @@ export const usersUpdateMeValidator = [
     ) {
       return res.fail({
         status: HttpStatusCode.BAD_REQUEST_400,
-        message: 'Cannot use same flags in nsfwFlagsDisplayed, nsfwFlagsHidden, nsfwFlagsBlurred and nsfwFlagsWarned at the same time'
+        message: req.t(
+          'Cannot use same flags in nsfwFlagsDisplayed, nsfwFlagsHidden, nsfwFlagsBlurred and nsfwFlagsWarned at the same time'
+        )
       })
     }
 
     if (body.password || body.email) {
       if (user.pluginAuth !== null) {
-        return res.fail({ message: 'You cannot update your email or password that is associated with an external auth system.' })
+        return res.fail({ message: req.t('You cannot update your email or password that is associated with an external auth system.') })
       }
 
       if (!body.currentPassword) {
-        return res.fail({ message: 'currentPassword parameter is missing' })
+        return res.fail({ message: req.t('currentPassword parameter is missing') })
       }
 
       if (await user.isPasswordMatch(body.currentPassword) !== true) {
         return res.fail({
           status: HttpStatusCode.UNAUTHORIZED_401,
-          message: 'currentPassword is invalid.',
+          message: req.t('currentPassword is invalid.'),
           type: ServerErrorCode.CURRENT_PASSWORD_IS_INVALID
         })
       }
@@ -372,7 +373,7 @@ export const listMyVideosValidator = [
 
   query('channelNameOneOf')
     .optional()
-    .customSanitizer(arrayify)
+    .customSanitizer(toArray)
     .custom(isStringArray).withMessage('Should have a valid channelNameOneOf array'),
 
   query('includeCollaborations')
@@ -517,4 +518,19 @@ function checkCanModerate (onUser: MUser, res: express.Response) {
   })
 
   return false
+}
+
+function checkCanSetRole (role: UserRoleType, res: express.Response) {
+  const authUser = res.locals.oauth.token.User
+
+  if (authUser.role !== UserRole.ADMINISTRATOR && role !== UserRole.USER) {
+    res.fail({
+      status: HttpStatusCode.FORBIDDEN_403,
+      message: 'Only administrators can assign admin or moderator roles'
+    })
+
+    return false
+  }
+
+  return true
 }

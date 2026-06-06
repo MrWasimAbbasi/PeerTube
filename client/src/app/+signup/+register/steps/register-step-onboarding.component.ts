@@ -15,7 +15,7 @@ import {
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
 import { ServerService } from '@app/core/server/server.service'
 import { AlertComponent } from '@app/shared/shared-main/common/alert.component'
-import { VideoConstant } from '@peertube/peertube-models'
+import { ConstantLabel } from '@peertube/peertube-models'
 import { environment } from '../../../../environments/environment'
 import { firstValueFrom } from 'rxjs'
 
@@ -61,7 +61,7 @@ export class RegisterStepOnboardingComponent implements OnInit, AfterViewInit, O
    */
   readonly postAuth = input<{ username: string, password: string, registrationId?: number } | null>(null)
 
-  categories: VideoConstant<number>[] = []
+  categories: ConstantLabel<number>[] = []
 
   readonly personas = [ ...PERSONAS ]
   readonly ageRanges = [ ...AGE_RANGES ]

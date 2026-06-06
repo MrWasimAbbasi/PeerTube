@@ -13,8 +13,8 @@ import { SearchService } from '@app/shared/shared-search/search.service'
 import { VideoPlaylist } from '@app/shared/shared-video-playlist/video-playlist.model'
 import { NgbCollapse } from '@ng-bootstrap/ng-bootstrap'
 import { HTMLServerConfig, SearchTargetType } from '@peertube/peertube-models'
+import { LinkType } from '@pt-types'
 import { forkJoin, Subject, Subscription } from 'rxjs'
-import { LinkType } from 'src/types/link.type'
 import { ActorAvatarComponent } from '../shared/shared-actor-image/actor-avatar.component'
 import { InfiniteScrollerDirective } from '../shared/shared-main/common/infinite-scroller.directive'
 import { NumberFormatterPipe } from '../shared/shared-main/common/number-formatter.pipe'
@@ -123,7 +123,7 @@ export class SearchComponent implements OnInit, OnDestroy {
           this.search()
         },
 
-        error: err => this.notifier.error(err.message)
+        error: err => this.notifier.handleError(err)
       })
 
     this.userService.getAnonymousOrLoggedUser()

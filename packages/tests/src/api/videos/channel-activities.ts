@@ -1,10 +1,11 @@
-/* eslint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
+/* oxlint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
 
 import {
   LiveVideoLatencyMode,
   VideoChannelActivityAction,
   VideoChannelActivityTarget,
   VideoCreateResult,
+  VideoEmbedPrivacyPolicy,
   VideoImport,
   VideoPlaylistCreateResult,
   VideoPlaylistElementCreateResult,
@@ -350,6 +351,21 @@ describe('Test channel activities', function () {
       expect(a.targetType.id).to.equal(VideoChannelActivityTarget.VIDEO)
     })
 
+    it('Should update embed privacy', async function () {
+      const a = await getActivityAfterAction(async () => {
+        await server.videoEmbedPrivacy.update({
+          videoId: video.id,
+          policy: VideoEmbedPrivacyPolicy.ALLOWLIST,
+          domains: [ 'example.com' ],
+          token: editorToken
+        })
+      })
+
+      expect(a.account.name).to.equal('editor')
+      expect(a.action.id).to.equal(VideoChannelActivityAction.UPDATE_EMBED_POLICY)
+      expect(a.targetType.id).to.equal(VideoChannelActivityTarget.VIDEO)
+    })
+
     it('Should delete the video', async function () {
       const a = await getActivityAfterAction(() => {
         return server.videos.remove({ id: video.id })
@@ -675,6 +691,84 @@ describe('Test channel activities', function () {
       expect(a.action.id).to.equal(VideoChannelActivityAction.DELETE)
       expect(a.targetType.id).to.equal(VideoChannelActivityTarget.CHANNEL_SYNC)
       expect(a.channelSync.externalChannelUrl).to.equal(FIXTURE_URLS.youtubePlaylist)
+    })
+  })
+
+  describe('Ownership changes', function () {
+    let video: VideoCreateResult
+    let userToken: string
+
+    before(async function () {
+      video = await server.videos.quickUpload({ name: 'video for ownership change', channelId })
+      userToken = await server.users.generateUserAndToken('user_ownership_change')
+    })
+
+    it('Should send an ownership request', async function () {
+      const a = await getActivityAfterAction(() => {
+        return server.changeOwnership.createVideo({ videoId: video.id, username: 'user_ownership_change' })
+      })
+
+      expect(a.action.id).to.equal(VideoChannelActivityAction.SEND_OWNERSHIP_REQUEST)
+      expect(a.targetType.id).to.equal(VideoChannelActivityTarget.VIDEO)
+
+      expect(a.account.name).to.equal('root')
+
+      expect(a.video.name).to.equal('video for ownership change')
+
+      expect(a.targetAccount.username).to.equal('user_ownership_change')
+      expect(a.targetAccount.url).to.equal(server.url + '/accounts/user_ownership_change')
+      expect(a.targetAccount.displayName).to.equal('user_ownership_change')
+    })
+
+    it('Should refuse an ownership request', async function () {
+      const { data } = await server.changeOwnership.listVideos({ token: userToken })
+
+      const a = await getActivityAfterAction(async () => {
+        await server.changeOwnership.refuseVideo({ ownershipId: data[0].id, token: userToken })
+      })
+
+      expect(a.action.id).to.equal(VideoChannelActivityAction.REFUSE_OWNERSHIP_REQUEST)
+      expect(a.targetType.id).to.equal(VideoChannelActivityTarget.VIDEO)
+      expect(a.account.name).to.equal('user_ownership_change')
+      expect(a.video.name).to.equal('video for ownership change')
+      expect(a.targetAccount.username).to.equal('user_ownership_change')
+    })
+
+    it('Should accept an ownership request', async function () {
+      await server.changeOwnership.createVideo({ videoId: video.id, username: 'user_ownership_change' })
+      const { data } = await server.changeOwnership.listVideos({ token: userToken })
+
+      const a = await getActivityAfterAction(async () => {
+        await server.changeOwnership.acceptVideo({
+          ownershipId: data[0].id,
+          channelId: await server.channels.getIdOf({ channelName: 'user_ownership_change_channel' }),
+          token: userToken
+        })
+      })
+
+      expect(a.action.id).to.equal(VideoChannelActivityAction.ACCEPT_OWNERSHIP_REQUEST)
+      expect(a.targetType.id).to.equal(VideoChannelActivityTarget.VIDEO)
+      expect(a.account.name).to.equal('user_ownership_change')
+      expect(a.video.name).to.equal('video for ownership change')
+      expect(a.targetAccount.username).to.equal('user_ownership_change')
+    })
+
+    it('Should delete an ownership request', async function () {
+      video = await server.videos.quickUpload({ name: 'video 2 for ownership change', channelId })
+
+      await server.changeOwnership.createVideo({ videoId: video.id, username: 'user_ownership_change' })
+      const { data } = await server.changeOwnership.listOfVideo({ videoId: video.id })
+      const changeOwnershipId = data[0].id
+
+      const a = await getActivityAfterAction(async () => {
+        await server.changeOwnership.deleteVideo({ ownershipId: changeOwnershipId })
+      })
+
+      expect(a.action.id).to.equal(VideoChannelActivityAction.DELETE_OWNERSHIP_REQUEST)
+      expect(a.targetType.id).to.equal(VideoChannelActivityTarget.VIDEO)
+      expect(a.account.name).to.equal('root')
+      expect(a.video.name).to.equal('video 2 for ownership change')
+      expect(a.targetAccount.username).to.equal('user_ownership_change')
     })
   })
 

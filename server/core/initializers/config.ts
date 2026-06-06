@@ -1,7 +1,9 @@
+import { guessAspectRatio, sortBy } from '@peertube/peertube-core-utils'
 import {
   BroadcastMessageLevel,
   NSFWPolicyType,
   PlayerTheme,
+  ThumbnailAspectRatio,
   VideoCommentPolicyType,
   VideoPrivacyType,
   VideoRedundancyConfigFilter,
@@ -11,13 +13,13 @@ import { buildPath, root } from '@peertube/peertube-node-utils'
 import { TranscriptionEngineName, WhisperBuiltinModelName } from '@peertube/peertube-transcription'
 import { decacheModule } from '@server/helpers/decache.js'
 import bytes from 'bytes'
-import { IConfig } from 'config'
+import { type Config } from 'config'
 import { createRequire } from 'module'
 import { dirname, join } from 'path'
 import { parseBytes, parseDurationToMs } from '../helpers/core-utils.js'
 
 const require = createRequire(import.meta.url)
-let config: IConfig = require('config')
+let config: Config = require('config')
 
 const configChangedHandlers: Function[] = []
 
@@ -38,6 +40,22 @@ const CONFIG = {
     HOSTNAME: config.get<string>('database.hostname'),
     PORT: config.get<number>('database.port'),
     SSL: config.get<boolean>('database.ssl'),
+    SSL_SETTINGS: {
+      get REJECT_UNAUTHORIZED () {
+        return config.has('database.ssl_settings.reject_unauthorized')
+          ? config.get<boolean>('database.ssl_settings.reject_unauthorized')
+          : false
+      },
+      get CA () {
+        return config.has('database.ssl_settings.ca') ? config.get<string>('database.ssl_settings.ca') : null
+      },
+      get CERT () {
+        return config.has('database.ssl_settings.cert') ? config.get<string>('database.ssl_settings.cert') : null
+      },
+      get KEY () {
+        return config.has('database.ssl_settings.key') ? config.get<string>('database.ssl_settings.key') : null
+      }
+    },
     USERNAME: config.get<string>('database.username'),
     PASSWORD: config.get<string>('database.password'),
     POOL: {
@@ -50,11 +68,43 @@ const CONFIG = {
     SOCKET: config.has('redis.socket') ? config.get<string>('redis.socket') : null,
     AUTH: config.has('redis.auth') ? config.get<string>('redis.auth') : null,
     DB: config.has('redis.db') ? config.get<number>('redis.db') : null,
+    ENABLE_TLS: config.has('redis.enable_tls') ? config.get<boolean>('redis.enable_tls') : false,
+    TLS_SETTINGS: {
+      get REJECT_UNAUTHORIZED () {
+        return config.get<boolean>('redis.tls_settings.reject_unauthorized')
+      },
+      get CA () {
+        return config.get<string>('redis.tls_settings.ca')
+      },
+      get CERT () {
+        return config.get<string>('redis.tls_settings.cert')
+      },
+      get KEY () {
+        return config.get<string>('redis.tls_settings.key')
+      }
+    },
     SENTINEL: {
       ENABLED: config.has('redis.sentinel.enabled') ? config.get<boolean>('redis.sentinel.enabled') : false,
       ENABLE_TLS: config.has('redis.sentinel.enable_tls') ? config.get<boolean>('redis.sentinel.enable_tls') : false,
-      SENTINELS: config.has('redis.sentinel.sentinels') ? config.get<{ hostname: string, port: number }[]>('redis.sentinel.sentinels') : [],
-      MASTER_NAME: config.has('redis.sentinel.master_name') ? config.get<string>('redis.sentinel.master_name') : null
+      TLS_SETTINGS: {
+        get REJECT_UNAUTHORIZED () {
+          return config.has('redis.sentinel.tls_settings.reject_unauthorized')
+            ? config.get<boolean>('redis.sentinel.tls_settings.reject_unauthorized')
+            : false
+        },
+        get CA () {
+          return config.has('redis.sentinel.tls_settings.ca') ? config.get<string>('redis.sentinel.tls_settings.ca') : null
+        },
+        get CERT () {
+          return config.has('redis.sentinel.tls_settings.cert') ? config.get<string>('redis.sentinel.tls_settings.cert') : null
+        },
+        get KEY () {
+          return config.has('redis.sentinel.tls_settings.key') ? config.get<string>('redis.sentinel.tls_settings.key') : null
+        }
+      },
+      SENTINELS: config.has('redis.sentinel.sentinels') ? config.get<{ host: string, port: number }[]>('redis.sentinel.sentinels') : [],
+      MASTER_NAME: config.has('redis.sentinel.master_name') ? config.get<string>('redis.sentinel.master_name') : null,
+      PASSWORD: config.has('redis.sentinel.password') ? config.get<string>('redis.sentinel.password') : null
     }
   },
   SMTP: {
@@ -72,6 +122,15 @@ const CONFIG = {
 
   NSFW_FLAGS_SETTINGS: {
     ENABLED: config.get<boolean>('nsfw_flags_settings.enabled')
+  },
+
+  DOWNLOAD: {
+    MAX_TOTAL_BYTES_PER_SECOND: config.get<string | number | null>('download.max_total_bytes_per_second') === null
+      ? null
+      : parseBytes(config.get<string | number>('download.max_total_bytes_per_second')),
+    MAX_BYTES_PER_IP_PER_SECOND: config.get<string | number | null>('download.max_bytes_per_ip_per_second') === null
+      ? null
+      : parseBytes(config.get<string | number>('download.max_bytes_per_ip_per_second'))
   },
 
   DOWNLOAD_GENERATE_VIDEO: {
@@ -163,6 +222,11 @@ const CONFIG = {
         return config.get<number>('defaults.publish.licence')
       }
     },
+    LIVE: {
+      get SAVE_REPLAY () {
+        return config.get<boolean>('defaults.live.save_replay')
+      }
+    },
     P2P: {
       WEBAPP: {
         get ENABLED () {
@@ -215,6 +279,7 @@ const CONFIG = {
     MAX_REQUEST_ATTEMPTS: config.get<number>('object_storage.max_request_attempts'),
     ENDPOINT: config.get<string>('object_storage.endpoint'),
     REGION: config.get<string>('object_storage.region'),
+    FORCE_PATH_STYLE: config.get<boolean>('object_storage.force_path_style'),
     UPLOAD_ACL: {
       PUBLIC: config.get<string>('object_storage.upload_acl.public'),
       PRIVATE: config.get<string>('object_storage.upload_acl.private')
@@ -472,7 +537,12 @@ const CONFIG = {
     GENERATION_FROM_VIDEO: {
       FRAMES_TO_ANALYZE: config.get<number>('thumbnails.generation_from_video.frames_to_analyze')
     },
-    SIZES: config.get<{ width: number, height: number }[]>('thumbnails.sizes')
+    SIZES: sortBy(config.get<{ width: number, height: number, aspect_ratio?: ThumbnailAspectRatio }[]>('thumbnails.sizes'), 'width')
+      .map(size => ({
+        width: size.width,
+        height: size.height,
+        aspectRatio: size.aspect_ratio || guessAspectRatio(size.width, size.height)
+      }))
   },
   STATS: {
     REGISTRATION_REQUESTS: {
@@ -537,6 +607,9 @@ const CONFIG = {
         }
       }
     },
+    get DISABLE_ROOT_AUTH () {
+      return config.get<boolean>('user.disable_root_auth')
+    },
     get VIDEO_QUOTA () {
       return parseBytes(config.get<number>('user.video_quota'))
     },
@@ -586,6 +659,9 @@ const CONFIG = {
     },
     get ALWAYS_TRANSCODE_ORIGINAL_RESOLUTION () {
       return config.get<boolean>('transcoding.always_transcode_original_resolution')
+    },
+    get ALWAYS_TRANSCODE_PODCAST_OPTIMIZED_AUDIO () {
+      return config.get<boolean>('transcoding.always_transcode_podcast_optimized_audio')
     },
     RESOLUTIONS: {
       get '0p' () {
@@ -657,6 +733,15 @@ const CONFIG = {
 
     get ALLOW_REPLAY () {
       return config.get<boolean>('live.allow_replay')
+    },
+
+    DVR: {
+      get MAX_WINDOW () { // In seconds
+        const value = config.get<string>('live.dvr.max_window')
+        if (typeof value === 'number') return value
+
+        return Math.round(parseDurationToMs(value) / 1000)
+      }
     },
 
     LATENCY_SETTING: {
@@ -836,6 +921,16 @@ const CONFIG = {
 
         get PROXIES () {
           return config.get<string[]>('import.videos.http.proxies')
+        },
+
+        COOKIES: {
+          get ENABLED () {
+            return config.get<boolean>('import.videos.http.cookies.enabled')
+          }
+        },
+
+        get YOUTUBE_DL_ADDITIONAL_ARGS () {
+          return config.get<string[]>('import.videos.http.youtube_dl_additional_args') ?? []
         }
       },
       TORRENT: {
@@ -886,28 +981,6 @@ const CONFIG = {
         get ENABLED () {
           return config.get<boolean>('auto_blacklist.videos.of_users.enabled')
         }
-      }
-    }
-  },
-  CACHE: {
-    PREVIEWS: {
-      get SIZE () {
-        return config.get<number>('cache.previews.size')
-      }
-    },
-    VIDEO_CAPTIONS: {
-      get SIZE () {
-        return config.get<number>('cache.captions.size')
-      }
-    },
-    TORRENTS: {
-      get SIZE () {
-        return config.get<number>('cache.torrents.size')
-      }
-    },
-    STORYBOARDS: {
-      get SIZE () {
-        return config.get<number>('cache.storyboards.size')
       }
     }
   },
@@ -1060,6 +1133,9 @@ const CONFIG = {
       get PRIMARY_COLOR () {
         return config.get<string>('theme.customization.primary_color')
       },
+      get ON_PRIMARY_COLOR () {
+        return config.get<string>('theme.customization.on_primary_color')
+      },
       get FOREGROUND_COLOR () {
         return config.get<string>('theme.customization.foreground_color')
       },
@@ -1178,7 +1254,7 @@ function getLocalConfigFilePath () {
   return join(localConfigDir, filename + '.json')
 }
 
-function getConfigModule () {
+function getConfigModule (): Config {
   return config
 }
 

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
+/* oxlint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
 
 import {
   HttpStatusCode,
@@ -7,6 +7,7 @@ import {
   UserNotificationSettingValue,
   VideoCommentPolicy,
   VideoCreateResult,
+  VideoEmbedPrivacyPolicy,
   VideoPlaylistPrivacy,
   VideoPlaylistType,
   VideoPrivacy,
@@ -17,7 +18,7 @@ import { areMockObjectStorageTestsDisabled } from '@peertube/peertube-node-utils
 import { ObjectStorageCommand, PeerTubeServer, cleanupTests, waitJobs } from '@peertube/peertube-server-commands'
 import { testAvatarSize, testImage } from '@tests/shared/checks.js'
 import { prepareImportExportTests } from '@tests/shared/import-export.js'
-import { MockSmtpServer } from '@tests/shared/mock-servers/index.js'
+import { MockSmtpServer } from '@tests/shared/mock-servers/mock-email.js'
 import { completeCheckHlsPlaylist } from '@tests/shared/streaming-playlists.js'
 import { completeVideoCheck } from '@tests/shared/videos.js'
 import { expect } from 'chai'
@@ -441,14 +442,14 @@ function runTest (withObjectStorage: boolean) {
 
             attributes: {
               name: 'noah public video second channel',
-              privacy: (VideoPrivacy.PUBLIC),
-              category: (12),
+              privacy: VideoPrivacy.PUBLIC,
+              category: 12,
               tags: [ 'tag1', 'tag2' ],
               commentsPolicy: VideoCommentPolicy.DISABLED,
               downloadEnabled: false,
               nsfw: false,
-              description: ('video description'),
-              support: ('video support'),
+              description: 'video description',
+              support: 'video support',
               language: 'fr',
               licence: 1,
               originallyPublishedAt: new Date(0).toISOString(),
@@ -479,8 +480,7 @@ function runTest (withObjectStorage: boolean) {
                   size: 23000
                 }
               ],
-              thumbnailfile: 'custom-thumbnail-from-preview',
-              previewfile: 'custom-preview'
+              thumbnails: [ 'custom-thumbnail-user-import-280x157.jpg', 'custom-thumbnail-user-import-850x480.jpg' ]
             }
           })
         }
@@ -511,9 +511,11 @@ function runTest (withObjectStorage: boolean) {
         await remoteServer.videos.get({ id: liveVideo.uuid, expectedStatus: HttpStatusCode.UNAUTHORIZED_401 })
         const video = await remoteServer.videos.getWithPassword({ id: liveVideo.uuid, password: 'password1' })
         const live = await remoteServer.live.get({ videoId: liveVideo.uuid, token: remoteNoahToken })
+        const liveEmbedPrivacy = await remoteServer.videoEmbedPrivacy.get({ videoId: liveVideo.uuid, token: remoteNoahToken })
 
         expect(video.isLive).to.be.true
         expect(live.latencyMode).to.equal(LiveVideoLatencyMode.SMALL_LATENCY)
+        expect(live.dvrWindow).to.equal(15)
         expect(live.saveReplay).to.be.true
         expect(live.permanentLive).to.be.true
         expect(live.streamKey).to.exist
@@ -528,6 +530,9 @@ function runTest (withObjectStorage: boolean) {
         expect(video.streamingPlaylists).to.have.lengthOf(0)
 
         expect(video.state.id).to.equal(VideoState.WAITING_FOR_LIVE)
+
+        expect(liveEmbedPrivacy.policy.id).to.equal(VideoEmbedPrivacyPolicy.ALLOWLIST)
+        expect(liveEmbedPrivacy.domains).to.deep.equal([ 'example.com' ])
       }
     })
   })

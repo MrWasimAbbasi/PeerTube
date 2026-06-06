@@ -1,4 +1,3 @@
-import { arrayify } from '@peertube/peertube-core-utils'
 import {
   HttpStatusCode,
   ServerErrorCode,
@@ -11,8 +10,9 @@ import { isHostValid } from '@server/helpers/custom-validators/servers.js'
 import { VideoLoadType } from '@server/lib/model-loaders/video.js'
 import { Redis } from '@server/lib/redis.js'
 import { buildUploadXFile, safeUploadXCleanup } from '@server/lib/uploadx.js'
+import { ChangeOwnershipModel } from '@server/models/video/change-ownership.js'
 import { ExpressPromiseHandler } from '@server/types/express-handler.js'
-import { MUserAccountId, MVideoFullLight } from '@server/types/models/index.js'
+import { MVideoFull } from '@server/types/models/index.js'
 import express from 'express'
 import { body, param, query, ValidationChain } from 'express-validator'
 import {
@@ -23,6 +23,7 @@ import {
   isFileValid,
   isIdValid,
   isNotEmptyIntArray,
+  toArray,
   toBooleanOrNull,
   toIntArray,
   toIntOrNull,
@@ -59,6 +60,7 @@ import {
   checkCanAccessVideoStaticFiles,
   checkCanManageVideo,
   checkCanSeeVideo,
+  checkUserQuota,
   doesChannelIdExist,
   doesVideoExist,
   doesVideoFileOfVideoExist,
@@ -101,13 +103,12 @@ export const videosAddLegacyValidator = [
     if (areValidationErrors(req, res)) return cleanUpReqFiles(req)
 
     const videoFile: express.VideoLegacyUploadFile = req.files['videofile'][0]
-    const user = res.locals.oauth.token.User
 
     if (
-      !await commonVideoChecksPass({ req, res, user, videoFileSize: videoFile.size, files: req.files }) ||
+      !await commonVideoChecks({ req, res, videoFileSize: videoFile.size, files: req.files }) ||
       !isValidPasswordProtectedPrivacy(req, res) ||
       !await addDurationToVideoFileIfNeeded({ videoFile, res, middlewareName: 'videosAddLegacyValidator' }) ||
-      !await isVideoFileAccepted({ req, res, videoFile, hook: 'filter:api.video.upload.accept.result' })
+      !await isVideoFileAccepted({ req, res, videoBody: req.body, videoFile, hook: 'filter:api.video.upload.accept.result' })
     ) {
       return cleanUpReqFiles(req)
     }
@@ -150,7 +151,16 @@ export const videosAddResumableValidator = [
     }
 
     if (!await addDurationToVideoFileIfNeeded({ videoFile: file, res, middlewareName: 'videosAddResumableValidator' })) return cleanup()
-    if (!await isVideoFileAccepted({ req, res, videoFile: file, hook: 'filter:api.video.upload.accept.result' })) return cleanup()
+
+    if (
+      !await isVideoFileAccepted({
+        req,
+        res,
+        videoFile: file,
+        videoBody: file.metadata,
+        hook: 'filter:api.video.upload.accept.result'
+      })
+    ) return cleanup()
 
     res.locals.uploadVideoFileResumable = { ...file, originalname: file.filename }
 
@@ -173,11 +183,10 @@ export const videosAddResumableInitValidator = [
     .custom(isVideoSourceFilenameValid),
 
   async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const user = res.locals.oauth.token.User
     const cleanup = () => cleanUpReqFiles(req)
 
-    logger.debug('Checking videosAddResumableInitValidator parameters and headers', {
-      parameters: req.body,
+    logger.debug('Checking videosAddResumableInitValidator body and headers', {
+      body: req.body,
       headers: req.headers,
       files: req.files
     })
@@ -186,7 +195,7 @@ export const videosAddResumableInitValidator = [
 
     const fileMetadata = res.locals.uploadVideoFileResumableMetadata
     const files = { videofile: [ fileMetadata ] }
-    if (!await commonVideoChecksPass({ req, res, user, videoFileSize: fileMetadata.size, files })) return cleanup()
+    if (!await commonVideoChecks({ req, res, videoFileSize: fileMetadata.size, files })) return cleanup()
 
     if (!isValidPasswordProtectedPrivacy(req, res)) return cleanup()
 
@@ -227,24 +236,14 @@ export const videosUpdateValidator = getCommonVideoEditAttributes().concat([
 
     if (!isValidPasswordProtectedPrivacy(req, res)) return cleanUpReqFiles(req)
 
-    const video = res.locals.videoAll
+    const video = res.locals.videoFull
     if (exists(req.body.privacy) && video.isLive && video.privacy !== req.body.privacy && video.state !== VideoState.WAITING_FOR_LIVE) {
       return res.fail({ message: req.t('Cannot update privacy of a live that has already started') })
     }
 
     // Check if the user who did the request is able to update the video
     const user = res.locals.oauth.token.User
-    if (
-      !await checkCanManageVideo({
-        user,
-        video: res.locals.videoAll,
-        right: UserRight.UPDATE_ANY_VIDEO,
-        req,
-        res,
-        checkIsLocal: true,
-        checkIsOwner: false
-      })
-    ) {
+    if (!await checkCanManageVideo({ user, video, right: UserRight.UPDATE_ANY_VIDEO, req, res, checkIsLocal: true, checkIsOwner: false })) {
       return cleanUpReqFiles(req)
     }
 
@@ -255,13 +254,26 @@ export const videosUpdateValidator = getCommonVideoEditAttributes().concat([
       return cleanUpReqFiles(req)
     }
 
-    if (res.locals.videoChannel && res.locals.videoChannel.accountId !== video.VideoChannel.accountId) {
-      res.fail({
-        status: HttpStatusCode.BAD_REQUEST_400,
-        message: req.t('The channel must belong to the same account as the original channel')
-      })
+    const targetChannel = res.locals.videoChannel
 
-      return cleanUpReqFiles(req)
+    // Not the same account as original video channel
+    if (targetChannel && targetChannel.accountId !== video.VideoChannel.accountId) {
+      const ownershipChange = await ChangeOwnershipModel.loadPendingByVideo(video.id)
+
+      if (ownershipChange) {
+        res.fail({
+          status: HttpStatusCode.BAD_REQUEST_400,
+          message: req.t('Cannot change video channel owner because there is already a pending ownership change for this video')
+        })
+
+        return cleanUpReqFiles(req)
+      }
+
+      // Check quota of the target channel
+      const channelUser = { id: targetChannel.Account.userId }
+      if (!await checkUserQuota({ channelUser, uploadSize: video.getMaxQualityBytes(), req, res })) {
+        return false
+      }
     }
 
     return next()
@@ -296,8 +308,8 @@ export async function checkVideoFollowConstraints (req: express.Request, res: ex
   })
 }
 
-type FetchType = Extract<VideoLoadType, 'for-api' | 'all' | 'only-video-and-blacklist' | 'unsafe-only-immutable-attributes'>
-export const videosCustomGetValidator = (fetchType: FetchType) => {
+type FetchType = Extract<VideoLoadType, 'for-api' | 'full' | 'with-blacklist' | 'unsafe-immutable-only'>
+export const videoGetValidatorFactory = (fetchType: FetchType) => {
   return [
     isValidVideoIdParam('id'),
 
@@ -308,9 +320,9 @@ export const videosCustomGetValidator = (fetchType: FetchType) => {
       if (!await doesVideoExist(req.params.id, res, fetchType)) return
 
       // Controllers does not need to check video rights
-      if (fetchType === 'unsafe-only-immutable-attributes') return next()
+      if (fetchType === 'unsafe-immutable-only') return next()
 
-      const video = getVideoWithAttributes(res) as MVideoFullLight
+      const video = getVideoWithAttributes(res) as MVideoFull
 
       if (!await checkCanSeeVideo({ req, res, video, paramId: req.params.id })) return
 
@@ -319,9 +331,7 @@ export const videosCustomGetValidator = (fetchType: FetchType) => {
   ]
 }
 
-export const videosGetValidator = videosCustomGetValidator('all')
-
-export const videoFileMetadataGetValidator = getCommonVideoEditAttributes().concat([
+export const videoFileMetadataGetValidator = [
   isValidVideoIdParam('id'),
 
   param('videoFileId')
@@ -333,14 +343,14 @@ export const videoFileMetadataGetValidator = getCommonVideoEditAttributes().conc
 
     return next()
   }
-])
+]
 
 export const videosDownloadValidator = [
   isValidVideoIdParam('id'),
 
   async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (areValidationErrors(req, res)) return
-    if (!await doesVideoExist(req.params.id, res, 'all')) return
+    if (!await doesVideoExist(req.params.id, res, 'full')) return
 
     const video = getVideoWithAttributes(res)
 
@@ -374,7 +384,7 @@ export const videosRemoveValidator = [
     if (
       !await checkCanManageVideo({
         user: res.locals.oauth.token.User,
-        video: res.locals.videoAll,
+        video: res.locals.videoFull,
         right: UserRight.REMOVE_ANY_VIDEO,
         req,
         res,
@@ -491,27 +501,27 @@ export const commonVideosFiltersValidatorFactory = (options: {
   return [
     query('categoryOneOf')
       .optional()
-      .customSanitizer(arrayify)
+      .customSanitizer(toArray)
       .custom(isNumberArray).withMessage('Should have a valid categoryOneOf array'),
     query('licenceOneOf')
       .optional()
-      .customSanitizer(arrayify)
+      .customSanitizer(toArray)
       .custom(isNumberArray).withMessage('Should have a valid licenceOneOf array'),
     query('languageOneOf')
       .optional()
-      .customSanitizer(arrayify)
+      .customSanitizer(toArray)
       .custom(isStringArray).withMessage('Should have a valid languageOneOf array'),
     query('privacyOneOf')
       .optional()
-      .customSanitizer(arrayify)
+      .customSanitizer(toArray)
       .custom(isNumberArray).withMessage('Should have a valid privacyOneOf array'),
     query('tagsOneOf')
       .optional()
-      .customSanitizer(arrayify)
+      .customSanitizer(toArray)
       .custom(isStringArray).withMessage('Should have a valid tagsOneOf array'),
     query('tagsAllOf')
       .optional()
-      .customSanitizer(arrayify)
+      .customSanitizer(toArray)
       .custom(isStringArray).withMessage('Should have a valid tagsAllOf array'),
     query('nsfw')
       .optional()
@@ -560,8 +570,12 @@ export const commonVideosFiltersValidatorFactory = (options: {
       .isBoolean().withMessage('Should be a valid excludeAlreadyWatched boolean'),
     query('autoTagOneOf')
       .optional()
-      .customSanitizer(arrayify)
+      .customSanitizer(toArray)
       .custom(isStringArray).withMessage('Should have a valid autoTagOneOf array'),
+    query('stateOneOf')
+      .optional()
+      .customSanitizer(toArray)
+      .custom(isNumberArray).withMessage('Should have a valid stateOneOf array'),
     query('host')
       .optional()
       .custom(isHostValid),
@@ -580,11 +594,13 @@ export const commonVideosFiltersValidatorFactory = (options: {
 
       const user = res.locals.oauth?.token.User
 
-      if ((!user || user.hasRight(UserRight.SEE_ALL_VIDEOS) !== true)) {
-        if (query.include || (options.allowPrivacyFilterForAllUsers !== true && query.privacyOneOf) || query.autoTagOneOf) {
+      if ((user?.hasRight(UserRight.SEE_ALL_VIDEOS) !== true)) {
+        if (
+          query.include || (options.allowPrivacyFilterForAllUsers !== true && query.privacyOneOf) || query.autoTagOneOf || query.stateOneOf
+        ) {
           return res.fail({
             status: HttpStatusCode.UNAUTHORIZED_401,
-            message: req.t('You are not allowed to see all videos, specify a custom include or auto tags filter')
+            message: req.t('You are not allowed to see all videos, specify a custom include, auto tags or state filter')
           })
         }
       }
@@ -628,6 +644,19 @@ export function areErrorsInNSFW (req: express.Request, res: express.Response) {
   return false
 }
 
+export const videoLanguagesScopeValidator = [
+  query('scope')
+    .optional()
+    .isIn([ 'subtitle' ])
+    .withMessage('Should have a valid scope (subtitle)'),
+
+  (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (areValidationErrors(req, res)) return
+
+    return next()
+  }
+]
+
 // ---------------------------------------------------------------------------
 // Private
 // ---------------------------------------------------------------------------
@@ -645,10 +674,9 @@ function areErrorsInScheduleUpdate (req: express.Request, res: express.Response)
   return false
 }
 
-async function commonVideoChecksPass (options: {
+async function commonVideoChecks (options: {
   req: express.Request
   res: express.Response
-  user: MUserAccountId
   videoFileSize: number
   files: express.UploadFilesForCheck
 }): Promise<boolean> {
@@ -661,7 +689,15 @@ async function commonVideoChecksPass (options: {
     return false
   }
 
-  if (!await commonVideoFileChecks(options)) return false
+  if (
+    !await commonVideoFileChecks({
+      req,
+      res,
+      channelUser: { id: res.locals.videoChannel.Account.userId },
+      videoFileSize: options.videoFileSize,
+      files: options.files
+    })
+  ) return false
 
   return true
 }

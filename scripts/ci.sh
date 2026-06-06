@@ -51,7 +51,7 @@ if [ "$1" = "types-package" ]; then
     cp -r packages/types-generator/dist /tmp/types-generator/dist
 
     (cd /tmp/types-generator/dist && npm install)
-    (cd /tmp/types-generator/tests && npx --package typescript tsc --noEmit --esModuleInterop --moduleResolution node16 --module Node16 ./test.ts)
+    (cd /tmp/types-generator/tests && npx --package typescript tsc --noEmit --module commonjs --esModuleInterop ./test.ts)
 
     rm -r /tmp/types-generator
 elif [ "$1" = "client" ]; then
@@ -110,9 +110,9 @@ elif [ "$1" = "api-3" ]; then
     npm run build:tests
 
     videosFiles=$(findTestFiles ./packages/tests/dist/api/videos)
-    viewsFiles=$(findTestFiles ./packages/tests/dist/api/views)
+    statsFiles=$(findTestFiles ./packages/tests/dist/api/stats)
 
-    MOCHA_PARALLEL=true runJSTest "$1" $((3*$speedFactor)) $viewsFiles $videosFiles
+    MOCHA_PARALLEL=true runJSTest "$1" $((3*$speedFactor)) $statsFiles $videosFiles
 elif [ "$1" = "api-4" ]; then
     npm run build:server
     npm run build:tests
@@ -144,7 +144,7 @@ elif [ "$1" = "external-plugins" ]; then
     runJSTest "$1" 1 $externalPluginsFiles
     MOCHA_PARALLEL=true runJSTest "$1" $((2*$speedFactor)) $peertubeRunnerFiles
 elif [ "$1" = "lint" ]; then
-    npm run eslint
+    npm run oxlint -- --import-plugin --promise-plugin --node-plugin
 
     npm run swagger-cli -- validate support/doc/api/openapi.yaml
 

@@ -64,6 +64,7 @@ export interface CustomConfig {
 
     customization: {
       primaryColor: string
+      onPrimaryColor: string
       foregroundColor: string
       backgroundColor: string
       backgroundSecondaryColor: string
@@ -102,24 +103,6 @@ export interface CustomConfig {
       login: {
         redirectOnSingleExternalAuth: boolean
       }
-    }
-  }
-
-  cache: {
-    previews: {
-      size: number
-    }
-
-    captions: {
-      size: number
-    }
-
-    torrents: {
-      size: number
-    }
-
-    storyboards: {
-      size: number
     }
   }
 
@@ -186,6 +169,7 @@ export interface CustomConfig {
     resolutions: ConfigResolutions
 
     alwaysTranscodeOriginalResolution: boolean
+    alwaysTranscodePodcastOptimizedAudio: boolean
 
     fps: {
       max: number
@@ -228,6 +212,11 @@ export interface CustomConfig {
       fps: {
         max: number
       }
+    }
+
+    dvr: {
+      // In seconds, 0 means no DVR
+      maxWindow: number
     }
   }
 
@@ -358,6 +347,10 @@ export interface CustomConfig {
       commentsPolicy: VideoCommentPolicyType
       privacy: VideoPrivacyType
       licence: number
+    }
+
+    live: {
+      saveReplay: boolean
     }
 
     p2p: {

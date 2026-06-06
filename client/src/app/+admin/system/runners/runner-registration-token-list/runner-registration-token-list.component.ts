@@ -1,4 +1,3 @@
-
 import { Component, OnInit, inject, viewChild } from '@angular/core'
 import { ConfirmService, Notifier } from '@app/core'
 import { PTDatePipe } from '@app/shared/shared-main/common/date.pipe'
@@ -7,7 +6,7 @@ import { ActionDropdownComponent, DropdownAction } from '../../../../shared/shar
 import { ButtonComponent } from '../../../../shared/shared-main/buttons/button.component'
 import { CopyButtonComponent } from '../../../../shared/shared-main/buttons/copy-button.component'
 import { NumberFormatterPipe } from '../../../../shared/shared-main/common/number-formatter.pipe'
-import { DataLoaderOptions, TableColumnInfo, TableComponent } from '../../../../shared/shared-tables/table.component'
+import { DataLoaderOptionsBase, TableColumnInfo, TableComponent } from '../../../../shared/shared-tables/table.component'
 import { RunnerService } from '../runner.service'
 
 @Component({
@@ -21,7 +20,7 @@ import { RunnerService } from '../runner.service'
     PTDatePipe,
     NumberFormatterPipe,
     TableComponent
-]
+  ]
 })
 export class RunnerRegistrationTokenListComponent implements OnInit {
   private runnerService = inject(RunnerService)
@@ -63,7 +62,7 @@ export class RunnerRegistrationTokenListComponent implements OnInit {
           this.notifier.success($localize`Registration token generated.`)
         },
 
-        error: err => this.notifier.error(err.message)
+        error: err => this.notifier.handleError(err)
       })
   }
 
@@ -82,11 +81,11 @@ export class RunnerRegistrationTokenListComponent implements OnInit {
           this.notifier.success($localize`Registration token removed.`)
         },
 
-        error: err => this.notifier.error(err.message)
+        error: err => this.notifier.handleError(err)
       })
   }
 
-  private _dataLoader (options: DataLoaderOptions) {
+  private _dataLoader (options: DataLoaderOptionsBase) {
     return this.runnerService.listRegistrationTokens(options)
   }
 }

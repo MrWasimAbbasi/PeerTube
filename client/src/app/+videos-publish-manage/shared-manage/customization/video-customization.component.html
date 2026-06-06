@@ -39,9 +39,6 @@
           [firstDayOfWeek]="0"
           [showTime]="true"
           [hideOnDateTimeSelect]="true"
-          [monthNavigator]="true"
-          [yearNavigator]="true"
-          [yearRange]="myYearRange"
           baseZIndex="20000"
           >
         </p-datepicker>
@@ -53,8 +50,6 @@
         }
       </div>
 
-      <my-peertube-checkbox inputName="downloadEnabled" formControlName="downloadEnabled" i18n-labelText labelText="Enable download"></my-peertube-checkbox>
-
       <div class="form-group" formGroupName="playerSettings">
         <label i18n for="playerSettingsTheme">Player Theme</label>
         <div class="form-group-description" i18n>Only used by the web player</div>
@@ -62,6 +57,8 @@
         <my-select-player-theme formControlName="theme" inputId="playerSettingsTheme" mode="video" [channel]="videoChannel">
         </my-select-player-theme>
       </div>
+
+      <my-peertube-checkbox inputName="downloadEnabled" formControlName="downloadEnabled" i18n-labelText labelText="Enable download"></my-peertube-checkbox>
     </div>
 
   </div>

@@ -10,7 +10,7 @@ import {
 import { I18N_LOCALES } from '@peertube/peertube-core-utils'
 import { HTMLServerConfig, User, UserUpdateMe } from '@peertube/peertube-models'
 import { of, Subject, Subscription, switchMap } from 'rxjs'
-import { SelectOptionsItem } from 'src/types'
+import { SelectOptionsItem } from '@pt-types'
 import { SelectOptionsComponent } from '../shared-forms/select/select-options.component'
 
 type Form = {
@@ -141,7 +141,7 @@ export class UserInterfaceSettingsComponent implements OnInit, OnDestroy {
             if (this.notifyOnUpdate()) this.notifier.success($localize`Interface settings updated.`)
           },
 
-          error: err => this.notifier.error(err.message)
+          error: err => this.notifier.handleError(err)
         })
 
       return
@@ -154,7 +154,7 @@ export class UserInterfaceSettingsComponent implements OnInit, OnDestroy {
           window.location.reload()
         },
 
-        error: err => this.notifier.error(err.message)
+        error: err => this.notifier.handleError(err)
       })
 
       return

@@ -12,7 +12,7 @@ import { Video, VideoCaption } from '@peertube/peertube-models'
 import { parse } from '@plussub/srt-vtt-parser'
 import debug from 'debug'
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs'
-import { SelectOptionsItem } from 'src/types'
+import { SelectOptionsItem } from '@pt-types'
 
 const debugLogger = debug('peertube:watch:VideoTranscriptionComponent')
 
@@ -165,7 +165,7 @@ export class VideoTranscriptionComponent implements OnInit, OnChanges {
           }
         },
 
-        error: err => this.notifier.error(err.message)
+        error: err => this.notifier.handleError(err)
       })
   }
 

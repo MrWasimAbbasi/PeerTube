@@ -30,7 +30,7 @@ import { LiveVideoService } from '@app/shared/shared-video-live/live-video.servi
 import { VideoPlaylist } from '@app/shared/shared-video-playlist/video-playlist.model'
 import { VideoPlaylistService } from '@app/shared/shared-video-playlist/video-playlist.service'
 import { PlayerSettingsService } from '@app/shared/shared-video/player-settings.service'
-import { getVideoRSSFeeds, timeToInt } from '@peertube/peertube-core-utils'
+import { getPlaylistRSSFeeds, getVideoRSSFeeds, timeToInt } from '@peertube/peertube-core-utils'
 import {
   HTMLServerConfig,
   HttpStatusCode,
@@ -190,6 +190,32 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
 
   private hotkeys: Hotkey[] = []
 
+  // ---------------------------------------------------------------------------
+
+  private readonly onPlayerTimeUpdate = () => {
+    const player = this.peertubePlayer?.getPlayer()
+    if (!player) return
+
+    const newTime = Math.floor(player.currentTime())
+
+    // Update only if we have at least 1 second difference
+    if (!this.currentTime || Math.abs(newTime - this.currentTime) >= 1) {
+      debugLogger('Updating current time to ' + newTime)
+
+      this.zone.run(() => this.currentTime = newTime)
+    }
+  }
+
+  private readonly onPlayerEnded = () => {
+    this.zone.run(() => this.endLive())
+  }
+
+  private readonly onPlayerTheaterChange = (_: any, enabled: boolean) => {
+    this.zone.run(() => this.theaterEnabled = enabled)
+  }
+
+  // ---------------------------------------------------------------------------
+
   get authUser () {
     return this.authService.getUser()
   }
@@ -197,6 +223,8 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
   get anonymousUser () {
     return this.userService.getAnonymousUser()
   }
+
+  // ---------------------------------------------------------------------------
 
   async ngOnInit () {
     this.serverConfig = this.serverService.getHTMLConfig()
@@ -222,6 +250,8 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy () {
+    this.unbindPlayerEventListeners()
+
     if (this.peertubePlayer) this.peertubePlayer.destroy()
 
     // Unsubscribe subscriptions
@@ -235,6 +265,8 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
 
     this.metaService.revertMetaTags()
   }
+
+  // ---------------------------------------------------------------------------
 
   getCurrentTime () {
     return this.currentTime
@@ -468,14 +500,22 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
       HttpStatusCode.BAD_REQUEST_400,
       HttpStatusCode.FORBIDDEN_403,
       HttpStatusCode.NOT_FOUND_404
-    ])
+    ]).subscribe({
+      next: () => {
+        // empty
+      },
+
+      error: err => this.notifier.handleError(err)
+    })
   }
 
-  private handleGlobalError (err: any) {
-    const errorMessage: string = typeof err === 'string' ? err : err.message
-    if (!errorMessage) return
+  private handleGlobalError (err: Error | string) {
+    if (typeof err === 'string') {
+      this.notifier.error(err)
+      return
+    }
 
-    this.notifier.error(errorMessage)
+    return this.notifier.handleError(err)
   }
 
   private handleVideoPasswordError (err: any) {
@@ -616,26 +656,7 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
 
       const player = this.peertubePlayer.getPlayer()
 
-      player.on('timeupdate', () => {
-        const newTime = Math.floor(player.currentTime())
-
-        // Update only if we have at least 1 second difference
-        if (!this.currentTime || Math.abs(newTime - this.currentTime) >= 1) {
-          debugLogger('Updating current time to ' + newTime)
-
-          this.zone.run(() => this.currentTime = newTime)
-        }
-      })
-
-      if (this.video.isLive) {
-        player.one('ended', () => {
-          this.zone.run(() => this.endLive())
-        })
-      }
-
-      player.on('theater-change', (_: any, enabled: boolean) => {
-        this.zone.run(() => this.theaterEnabled = enabled)
-      })
+      this.bindPlayerEventListeners(player, this.video.isLive)
 
       this.hooks.runAction('action:video-watch.player.loaded', 'video-watch', {
         player,
@@ -657,6 +678,26 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
         requestAnimationFrame(() => scrollToTop())
       })
     })
+  }
+
+  private bindPlayerEventListeners (player: VideojsPlayer, isLive: boolean) {
+    this.unbindPlayerEventListeners(player)
+
+    player.on('timeupdate', this.onPlayerTimeUpdate)
+    player.on('theater-change', this.onPlayerTheaterChange)
+
+    if (isLive) {
+      player.one('ended', this.onPlayerEnded)
+    }
+  }
+
+  private unbindPlayerEventListeners (player?: VideojsPlayer) {
+    const playerInstance = player ?? this.peertubePlayer?.getPlayer()
+    if (!playerInstance) return
+
+    playerInstance.off('timeupdate', this.onPlayerTimeUpdate)
+    playerInstance.off('theater-change', this.onPlayerTheaterChange)
+    playerInstance.off('ended', this.onPlayerEnded)
   }
 
   private hasNextVideo () {
@@ -719,7 +760,9 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
       muted: urlOptions.muted,
       loop: urlOptions.loop,
 
-      playbackRate: urlOptions.playbackRate,
+      playbackRate: urlOptions.playbackRate !== undefined && !isNaN(parseFloat(urlOptions.playbackRate + ''))
+        ? parseFloat(urlOptions.playbackRate + '')
+        : undefined,
 
       instanceName: this.serverConfig.instance.name,
       language: this.localeId,
@@ -844,7 +887,7 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
       : undefined
 
     const liveOptions = video.isLive
-      ? { latencyMode: liveVideo.latencyMode }
+      ? { latencyMode: liveVideo.latencyMode, dvrEnabled: liveVideo.dvrWindow > 0 }
       : undefined
 
     return {
@@ -876,9 +919,9 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
         !video.canBypassPassword(this.authUser),
       videoPassword: () => videoPassword,
 
-      poster: video.isNSFWBlurForUser(loggedInOrAnonymousUser, this.serverConfig)
+      thumbnails: video.isNSFWBlurForUser(loggedInOrAnonymousUser, this.serverConfig)
         ? null
-        : video.previewUrl,
+        : video.thumbnails,
 
       nsfwWarning: video.isNSFWHiddenOrWarned(loggedInOrAnonymousUser, this.serverConfig)
         ? {
@@ -934,7 +977,7 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
       webVideo: {
         videoFiles: video.files
       }
-    }
+    } satisfies PeerTubePlayerLoadOptions
   }
 
   private async subscribeToLiveEventsIfNeeded (oldVideo: VideoDetails, newVideo: VideoDetails) {
@@ -986,7 +1029,7 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
     this.peertubePlayer.disable()
 
     if (hasPlayed || !this.video.isNSFWBlurForUser(this.authUser || this.anonymousUser, this.serverConfig)) {
-      this.peertubePlayer.setPoster(this.video.previewPath)
+      this.peertubePlayer.setPoster(this.video.thumbnails)
     }
   }
 
@@ -1047,13 +1090,28 @@ export class VideoWatchComponent implements OnInit, OnDestroy {
 
     this.metaService.setDescription(video.description)
 
+    if (this.playlist?.isLocal) {
+      this.metaService.setRSSFeeds(
+        getPlaylistRSSFeeds({
+          url: getOriginUrl(),
+          playlist: this.playlist,
+          titles: {
+            instanceVideosFeed: $localize`${this.serverConfig.instance.name} - Videos feed`,
+            playlistPodcastFeed: $localize`${this.playlist.displayName} - Podcast feed`
+          }
+        })
+      )
+
+      return
+    }
+
     this.metaService.setRSSFeeds(
       getVideoRSSFeeds({
         url: getOriginUrl(),
         video: { ...video, privacy: video.privacy.id },
         titles: {
-          instanceVideosFeed: `${this.serverConfig.instance.name} - Videos feed`,
-          videoCommentsFeed: `${video.name} - Comments feed`
+          instanceVideosFeed: $localize`${this.serverConfig.instance.name} - Videos feed`,
+          videoCommentsFeed: $localize`${video.name} - Comments feed`
         }
       })
     )

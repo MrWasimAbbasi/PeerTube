@@ -69,13 +69,18 @@ export class RegisterComponent implements OnInit {
   signupDisabled = false
 
   private serverConfig: ServerConfig
+  private _requiresApproval: boolean
 
   get requiresEmailVerification () {
     return this.serverConfig.signup.requiresEmailVerification
   }
 
   get requiresApproval () {
-    return this.serverConfig.signup.requiresApproval
+    return this._requiresApproval ?? this.serverConfig.signup.requiresApproval
+  }
+
+  set requiresApproval (value: boolean) {
+    this._requiresApproval = value
   }
 
   get minimumAge () {
@@ -152,7 +157,7 @@ export class RegisterComponent implements OnInit {
 
     const obs = this.requiresApproval
       ? this.signupService.requestSignup(body)
-      : this.signupService.directSignup(body)
+      : this.signupService.signup(body)
 
     obs.subscribe({
       next: (registrationResult: UserRegistration | null | undefined) => {

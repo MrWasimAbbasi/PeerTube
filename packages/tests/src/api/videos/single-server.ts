@@ -1,10 +1,7 @@
-/* eslint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
+/* oxlint-disable @typescript-eslint/no-unused-expressions,@typescript-eslint/require-await */
 
-import { expect } from 'chai'
 import { wait } from '@peertube/peertube-core-utils'
 import { Video, VideoCommentPolicy, VideoPrivacy } from '@peertube/peertube-models'
-import { checkVideoFilesWereRemoved, completeVideoCheck } from '@tests/shared/videos.js'
-import { testImageGeneratedByFFmpeg } from '@tests/shared/checks.js'
 import {
   cleanupTests,
   createSingleServer,
@@ -14,6 +11,8 @@ import {
   setDefaultChannelAvatar,
   waitJobs
 } from '@peertube/peertube-server-commands'
+import { checkVideoFilesWereRemoved, checkThumbnails, completeVideoCheck } from '@tests/shared/videos.js'
+import { expect } from 'chai'
 
 describe('Test a single server', function () {
   function runSuite (mode: 'legacy' | 'resumable') {
@@ -119,6 +118,15 @@ describe('Test a single server', function () {
       expect(Object.keys(languages)).to.have.length.above(5)
 
       expect(languages['ru']).to.equal('Russian')
+      expect(languages['jsl']).to.not.be.undefined
+    })
+
+    it('Should list video text languages', async function () {
+      const languages = await server.videos.getLanguages({ scope: 'subtitle' })
+      expect(Object.keys(languages)).to.have.length.above(5)
+
+      expect(languages['ru']).to.equal('Russian')
+      expect(languages['jsl']).to.be.undefined
     })
 
     it('Should list video privacies', async function () {
@@ -190,7 +198,7 @@ describe('Test a single server', function () {
       await server.views.simulateView({ id: videoId })
       await server.views.simulateView({ id: videoId })
 
-      await server.debug.sendCommand({ body: { command: 'process-video-views-buffer' } })
+      await server.debug.sendCommand({ body: { command: 'process-video-stats-buffer' } })
 
       const video = await server.videos.get({ id: videoId })
       expect(video.views).to.equal(3)
@@ -266,8 +274,7 @@ describe('Test a single server', function () {
       videosListBase = data
 
       for (const video of data) {
-        const videoName = video.name.replace(' name', '')
-        await testImageGeneratedByFFmpeg(server.url, videoName, video.thumbnailPath)
+        await checkThumbnails({ video, server, thumbnails: [ video.name.replace(' name', '') + '.jpg' ] })
       }
     })
 

@@ -1,4 +1,4 @@
-/* eslint-disable no-useless-call */
+/* oxlint-disable no-useless-call */
 
 /*
   Different from 'utils' because we don't import other PeerTube modules.
@@ -230,7 +230,7 @@ function generateRSAKeyPairPromise (size: number) {
         format: 'pem'
       },
       privateKeyEncoding: {
-        type: 'pkcs1',
+        type: 'pkcs8',
         format: 'pem'
       }
     }
