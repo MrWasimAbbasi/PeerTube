@@ -1,11 +1,18 @@
 import { ParsedDraftSignature, parseRequestSignature, verifyDraftSignature } from '@misskey-dev/node-http-message-signatures'
 import { sha256 } from '@peertube/peertube-node-utils'
 import { createCipheriv, createDecipheriv } from 'crypto'
+import { createRequire } from 'module'
 import { Request } from 'express'
 import { BCRYPT_SALT_SIZE, ENCRYPTION, PRIVATE_RSA_KEY_SIZE } from '../initializers/constants.js'
 import { MActor } from '../types/models/index.js'
 import { generateRSAKeyPairPromise, randomBytesPromise, scryptPromise } from './core-utils.js'
 import { logger } from './logger.js'
+
+const require = createRequire(import.meta.url)
+
+function loadBcrypt () {
+  return require('bcrypt') as typeof import('bcrypt')
+}
 
 function createPrivateAndPublicKeys () {
   logger.info('Generating a RSA key...')
@@ -24,13 +31,13 @@ async function comparePassword (plainPassword: string, hashPassword: string) {
     throw new Error('Cannot compare more than 72 bytes with bcrypt')
   }
 
-  const { compare } = await import('bcrypt')
+  const { compare } = loadBcrypt()
 
   return compare(plainPassword, hashPassword)
 }
 
 async function cryptPassword (password: string) {
-  const { genSalt, hash } = await import('bcrypt')
+  const { genSalt, hash } = loadBcrypt()
 
   const salt = await genSalt(BCRYPT_SALT_SIZE)
 
