@@ -61,7 +61,6 @@ import {
 } from '@server/lib/ghl-signup-sync.js'
 import { QueryTypes } from 'sequelize'
 
-
 const auditLogger = auditLoggerFactory('users')
 const lTags = loggerTagsFactory('api', 'users')
 
@@ -150,8 +149,12 @@ usersRouter.post(
   asyncMiddleware(askResetUserPassword)
 )
 
-usersRouter.post('/:id/reset-password', asyncMiddleware(usersResetPasswordValidator), asyncMiddleware(resetUserPassword))
 usersRouter.post('/onboarding', optionalAuthenticate, asyncMiddleware(saveSignupOnboarding))
+usersRouter.post(
+  '/:id/reset-password',
+  asyncMiddleware(usersResetPasswordValidator),
+  asyncMiddleware(resetUserPassword)
+)
 
 // ---------------------------------------------------------------------------
 
