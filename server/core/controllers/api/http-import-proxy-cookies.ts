@@ -128,12 +128,17 @@ async function updateHttpImportProxyCookie (req: express.Request, res: express.R
 
   if (!row) return res.fail({ status: HttpStatusCode.NOT_FOUND_404, message: 'HTTP import proxy/cookie pair not found.' })
 
+  const proxyUrl = req.body.proxyUrl !== undefined ? req.body.proxyUrl : row.proxyUrl
+  const cookiesBody = req.body.cookiesBody !== undefined ? req.body.cookiesBody : row.cookiesBody
+  const importCredentialsChanged = proxyUrl !== row.proxyUrl || cookiesBody !== row.cookiesBody
+
   await row.update({
     label: req.body.label !== undefined ? req.body.label : row.label,
-    proxyUrl: req.body.proxyUrl !== undefined ? req.body.proxyUrl : row.proxyUrl,
-    cookiesBody: req.body.cookiesBody !== undefined ? req.body.cookiesBody : row.cookiesBody,
+    proxyUrl,
+    cookiesBody,
     enabled: req.body.enabled !== undefined ? !!req.body.enabled : row.enabled,
-    sortWeight: typeof req.body.sortWeight === 'number' ? req.body.sortWeight : row.sortWeight
+    sortWeight: typeof req.body.sortWeight === 'number' ? req.body.sortWeight : row.sortWeight,
+    rateLimited: importCredentialsChanged ? false : row.rateLimited
   })
 
   logger.info('Updated HTTP import proxy/cookie pair id %d.', row.id)

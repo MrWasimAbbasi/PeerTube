@@ -69,10 +69,22 @@ export class HttpImportProxyCookieModel extends SequelizeModel<HttpImportProxyCo
     return HttpImportProxyCookieModel.unscoped().count({ where: { enabled: true } })
   }
 
-  /** All enabled rows for HTTP import (order undefined; caller may shuffle). */
+  /** Enabled, non-rate-limited rows for HTTP import (order undefined; caller may shuffle). */
   static listEnabledForImport () {
     return HttpImportProxyCookieModel.findAll({
-      where: { enabled: true }
+      where: {
+        enabled: true,
+        rateLimited: false
+      }
+    })
+  }
+
+  static countEnabledRateLimited () {
+    return HttpImportProxyCookieModel.unscoped().count({
+      where: {
+        enabled: true,
+        rateLimited: true
+      }
     })
   }
 

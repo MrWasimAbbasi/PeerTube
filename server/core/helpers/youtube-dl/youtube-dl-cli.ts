@@ -289,6 +289,16 @@ export class YoutubeDLCLI {
     const enabledPairs = await HttpImportProxyCookieModel.listEnabledForImport()
 
     if (enabledPairs.length === 0) {
+      const skippedRateLimited = await HttpImportProxyCookieModel.countEnabledRateLimited()
+
+      if (skippedRateLimited > 0) {
+        logger.warn(
+          'HTTP import (youtube-dl): skipping %d rate limited DB proxy/cookie pair(s); none available for this import.',
+          skippedRateLimited,
+          { targetUrl: options.url, ...lTags() }
+        )
+      }
+
       return this.runSingleWithDbPair(null, options)
     }
 
