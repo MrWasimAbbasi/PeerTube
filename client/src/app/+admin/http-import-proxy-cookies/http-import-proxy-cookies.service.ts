@@ -9,6 +9,7 @@ export type HttpImportProxyCookieSummary = {
   proxyHostPort: string
   enabled: boolean
   sortWeight: number
+  rateLimited: boolean
   createdAt: string
   updatedAt: string
 }

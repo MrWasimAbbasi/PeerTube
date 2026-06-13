@@ -9,6 +9,7 @@ import { chmod, unlink, writeFile } from 'fs/promises'
 import { OptionsOfBufferResponseBody } from 'got'
 import { basename, dirname, isAbsolute, join } from 'path'
 import { HttpImportProxyCookieModel } from '@server/models/http-import-proxy-cookie/http-import-proxy-cookie.js'
+import { isYoutubeRateLimitError } from './youtube-rate-limit.js'
 import { logger, loggerTagsFactory } from '../logger.js'
 import { getProxy, isProxyEnabled } from '../proxy.js'
 import { isBinaryResponse, unsafeSSRFGot } from '../requests.js'
@@ -299,6 +300,20 @@ export class YoutubeDLCLI {
           return await this.runSingleWithDbPair(dbPair, options)
         } catch (err) {
           lastErr = err
+
+          if (isYoutubeRateLimitError(err)) {
+            await HttpImportProxyCookieModel.markRateLimited(dbPair.id)
+            logger.warn(
+              'HTTP import (youtube-dl): DB proxy/cookie pair marked as rate limited.',
+              {
+                httpImportProxyCookiePairId: dbPair.id,
+                httpImportProxyCookieLabel: dbPair.label ?? undefined,
+                targetUrl: options.url,
+                ...lTags()
+              }
+            )
+          }
+
           logger.warn(
             'HTTP import (youtube-dl): attempt with DB proxy/cookie pair failed, trying next pair or direct fallback.',
             {
@@ -428,6 +443,10 @@ export class YoutubeDLCLI {
         }
 
         const output = await subProcess
+
+        if (dbPair) {
+          await HttpImportProxyCookieModel.clearRateLimited(dbPair.id)
+        }
 
         logger.debug('Run youtube-dl command.', { command: output.command, ...lTags() })
 

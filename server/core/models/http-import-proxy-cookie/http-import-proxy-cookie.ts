@@ -54,6 +54,11 @@ export class HttpImportProxyCookieModel extends SequelizeModel<HttpImportProxyCo
   @Column
   declare sortWeight: number
 
+  @AllowNull(false)
+  @Default(false)
+  @Column
+  declare rateLimited: boolean
+
   // ---------------------------------------------------------------------------
 
   static load (id: number) {
@@ -77,6 +82,14 @@ export class HttpImportProxyCookieModel extends SequelizeModel<HttpImportProxyCo
     })
   }
 
+  static async markRateLimited (id: number) {
+    await HttpImportProxyCookieModel.update({ rateLimited: true }, { where: { id } })
+  }
+
+  static async clearRateLimited (id: number) {
+    await HttpImportProxyCookieModel.update({ rateLimited: false }, { where: { id, rateLimited: true } })
+  }
+
   // ---------------------------------------------------------------------------
 
   toSummaryJSON () {
@@ -86,6 +99,7 @@ export class HttpImportProxyCookieModel extends SequelizeModel<HttpImportProxyCo
       proxyHostPort: proxyHostPortFromUrl(this.proxyUrl),
       enabled: this.enabled,
       sortWeight: this.sortWeight,
+      rateLimited: this.rateLimited,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt
     }

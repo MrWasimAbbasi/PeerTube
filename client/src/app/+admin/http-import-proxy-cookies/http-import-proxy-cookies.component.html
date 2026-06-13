@@ -20,6 +20,7 @@
           <th i18n>Label</th>
           <th i18n>Proxy (host:port)</th>
           <th i18n>Enabled</th>
+          <th i18n>RATE LIMITED</th>
           <th i18n>Sort</th>
           <th i18n>Actions</th>
         </tr>
@@ -31,6 +32,13 @@
             <td>{{ r.label || '—' }}</td>
             <td>{{ r.proxyHostPort }}</td>
             <td>{{ r.enabled }}</td>
+            <td>
+              @if (r.rateLimited) {
+                <span class="rate-limited" i18n>RATE LIMITED</span>
+              } @else {
+                <span>—</span>
+              }
+            </td>
             <td>{{ r.sortWeight }}</td>
             <td>
               <my-button i18n-label label="Edit" (click)="edit(r)"></my-button>
