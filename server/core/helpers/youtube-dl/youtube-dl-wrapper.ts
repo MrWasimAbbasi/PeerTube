@@ -10,7 +10,6 @@ import { isResolvingToUnicastOnly } from '../dns.js'
 import { t } from '../i18n.js'
 import { logger, loggerTagsFactory } from '../logger.js'
 import { generateVideoImportTmpPath } from '../utils.js'
-import { isYoutubeRateLimitStderr } from './youtube-rate-limit.js'
 import { YoutubeDLCLI } from './youtube-dl-cli.js'
 import { YoutubeDLInfo, YoutubeDLInfoBuilder } from './youtube-dl-info-builder.js'
 
@@ -67,7 +66,9 @@ export class YoutubeDlImportError extends Error {
   }
 
   isRateLimitError () {
-    return isYoutubeRateLimitStderr(this.getStderr())
+    const stderr = this.getStderr()
+
+    return stderr.includes('Sign in to confirm you’re not a bot')
   }
 
   private getStderr () {

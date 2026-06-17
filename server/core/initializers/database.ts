@@ -66,7 +66,6 @@ import { VideoCaptionModel } from '../models/video/video-caption.js'
 import { VideoChannelModel } from '../models/video/video-channel.js'
 import { VideoCommentModel } from '../models/video/video-comment.js'
 import { VideoFileModel } from '../models/video/video-file.js'
-import { HttpImportProxyCookieModel } from '../models/http-import-proxy-cookie/http-import-proxy-cookie.js'
 import { VideoImportModel } from '../models/video/video-import.js'
 import { VideoLiveModel } from '../models/video/video-live.js'
 import { VideoPlaylistElementModel } from '../models/video/video-playlist-element.js'
@@ -173,7 +172,6 @@ export async function initDatabaseModels (silent: boolean) {
     VideoTagModel,
     VideoCommentModel,
     ScheduleVideoUpdateModel,
-    HttpImportProxyCookieModel,
     VideoImportModel,
     VideoStatModel,
     VideoRedundancyModel,

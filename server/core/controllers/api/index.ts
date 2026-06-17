@@ -10,7 +10,6 @@ import { bulkRouter } from './bulk.js'
 import { clientConfigRouter } from './client-config.js'
 import { configRouter } from './config.js'
 import { customPageRouter } from './custom-page.js'
-import { httpImportProxyCookiesRouter } from './http-import-proxy-cookies.js'
 import { jobsRouter } from './jobs.js'
 import { metricsRouter } from './metrics.js'
 import { oauthClientsRouter } from './oauth-clients.js'
@@ -46,7 +45,6 @@ apiRouter.use('/video-channels', videoChannelRouter)
 apiRouter.use('/video-channel-syncs', videoChannelSyncRouter)
 apiRouter.use('/video-playlists', videoPlaylistRouter)
 apiRouter.use('/videos', videosRouter)
-apiRouter.use('/http-import-proxy-cookies', httpImportProxyCookiesRouter)
 apiRouter.use('/jobs', jobsRouter)
 apiRouter.use('/metrics', metricsRouter)
 apiRouter.use('/search', searchRouter)

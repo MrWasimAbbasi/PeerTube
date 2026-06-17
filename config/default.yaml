@@ -906,12 +906,6 @@ import:
         # See https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp for cookie export instructions
         # See https://docs.joinpeertube.org/maintain/configuration#cookies-for-youtube-imports for PeerTube-specific setup
         enabled: false
-      # Extra yt-dlp flags for every HTTP import (metadata, download, subtitles). Example:
-      #   youtube_dl_additional_args:
-      #     - '--cookies'
-      #     - '/absolute/path/to/cookies.txt'
-      # Relative paths after --cookies are resolved from the PeerTube application root.
-      youtube_dl_additional_args: []
 
     # Magnet URI or torrent file (use classic TCP/UDP/WebSeed to download the file)
     torrent:

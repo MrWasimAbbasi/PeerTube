@@ -1,15 +1,11 @@
 import { randomInt } from '@peertube/peertube-core-utils'
-import { randomUUID } from 'crypto'
 import { VideoResolution, VideoResolutionType } from '@peertube/peertube-models'
-import { buildPath } from '@peertube/peertube-node-utils'
 import { CONFIG } from '@server/initializers/config.js'
 import { execa, Options as ExecaNodeOptions } from 'execa'
 import { ensureDir, pathExists } from 'fs-extra/esm'
-import { chmod, unlink, writeFile } from 'fs/promises'
+import { chmod, writeFile } from 'fs/promises'
 import { OptionsOfBufferResponseBody } from 'got'
-import { basename, dirname, isAbsolute, join } from 'path'
-import { HttpImportProxyCookieModel } from '@server/models/http-import-proxy-cookie/http-import-proxy-cookie.js'
-import { isYoutubeRateLimitError } from './youtube-rate-limit.js'
+import { dirname, join } from 'path'
 import { logger, loggerTagsFactory } from '../logger.js'
 import { getProxy, isProxyEnabled } from '../proxy.js'
 import { isBinaryResponse, unsafeSSRFGot } from '../requests.js'
@@ -20,78 +16,7 @@ const lTags = loggerTagsFactory('youtube-dl')
 
 const youtubeDLBinaryPath = join(CONFIG.STORAGE.BIN_DIR, CONFIG.IMPORT.VIDEOS.HTTP.YOUTUBE_DL_RELEASE.NAME)
 
-/** Host and port for logs only (drops userinfo from proxy URLs). */
-/** Remove every `--cookies` / path pair (avoid clashing with DB-provided cookies). */
-function stripCookiesArgs (args: string[]): string[] {
-  const out: string[] = []
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--cookies' && i + 1 < args.length && args[i + 1] && !args[i + 1].startsWith('-')) {
-      i++
-      continue
-    }
-    out.push(args[i])
-  }
-
-  return out
-}
-
-/** Remove `--proxy` / URL pairs and `--proxy=...` (no DB pair: run without config-provided proxy). */
-function stripProxyArgs (args: string[]): string[] {
-  const out: string[] = []
-
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]
-    if (a.startsWith('--proxy=')) continue
-    if (a === '--proxy' && i + 1 < args.length && args[i + 1] && !args[i + 1].startsWith('-')) {
-      i++
-      continue
-    }
-    out.push(a)
-  }
-
-  return out
-}
-
-function shuffleInPlace<T> (items: T[]): T[] {
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = randomInt(0, i + 1)
-    const t = items[i]
-    items[i] = items[j]
-    items[j] = t
-  }
-
-  return items
-}
-
-function proxyHostPortForLog (proxyUrl: string): string {
-  try {
-    const u = new URL(proxyUrl)
-    const port = u.port || (u.protocol === 'https:' ? '443' : u.protocol === 'http:' ? '80' : '')
-
-    return port ? `${u.hostname}:${port}` : u.hostname
-  } catch {
-    return '[unparseable-proxy-url]'
-  }
-}
-
 export class YoutubeDLCLI {
-  /** Resolve relative paths after `--cookies` from app root (cwd may differ). */
-  static expandCookiesArgPaths (additionalArgs: string[]): string[] {
-    const result = [ ...additionalArgs ]
-
-    for (let i = 0; i < result.length - 1; i++) {
-      if (result[i] !== '--cookies') continue
-
-      const p = result[i + 1]
-      if (!p || p.startsWith('-')) continue
-
-      result[i + 1] = isAbsolute(p) ? p : buildPath(p)
-    }
-
-    return result
-  }
-
   static async safeGet () {
     if (!await pathExists(youtubeDLBinaryPath)) {
       await ensureDir(dirname(youtubeDLBinaryPath))
@@ -286,254 +211,97 @@ export class YoutubeDLCLI {
     timeout?: number
     processOptions: ProcessOptions
   }) {
-    const enabledPairs = await HttpImportProxyCookieModel.listEnabledForImport()
+    const { url, args, timeout, processOptions } = options
 
-    if (enabledPairs.length === 0) {
-      const skippedRateLimited = await HttpImportProxyCookieModel.countEnabledRateLimited()
+    let completeArgs = this.wrapWithJSRuntimeOptions(args)
+    completeArgs = this.wrapWithProxyOptions(completeArgs)
+    completeArgs = await this.wrapWithCookiesOptions(completeArgs)
+    completeArgs = this.wrapWithIPOptions(completeArgs)
+    completeArgs = this.wrapWithFFmpegOptions(completeArgs)
 
-      if (skippedRateLimited > 0) {
-        logger.warn(
-          'HTTP import (youtube-dl): skipping %d rate limited DB proxy/cookie pair(s); none available for this import.',
-          skippedRateLimited,
-          { targetUrl: options.url, ...lTags() }
-        )
-      }
+    const subProcessBinary = CONFIG.IMPORT.VIDEOS.HTTP.YOUTUBE_DL_RELEASE.PYTHON_PATH || youtubeDLBinaryPath
+    const subProcessArgs = [ ...completeArgs, url ]
+    if (subProcessBinary !== youtubeDLBinaryPath) subProcessArgs.unshift(youtubeDLBinaryPath)
 
-      return this.runSingleWithDbPair(null, options)
+    const subProcess = execa(subProcessBinary, subProcessArgs, processOptions)
+
+    if (timeout) {
+      setTimeout(() => subProcess.kill(), timeout)
     }
 
-      shuffleInPlace(enabledPairs)
+    const output = await subProcess
 
-      let lastErr: unknown
-      for (const dbPair of enabledPairs) {
-        try {
-          return await this.runSingleWithDbPair(dbPair, options)
-        } catch (err) {
-          lastErr = err
+    logger.debug('Run youtube-dl command.', { command: output.command, ...lTags() })
 
-          if (isYoutubeRateLimitError(err)) {
-            await HttpImportProxyCookieModel.markRateLimited(dbPair.id)
-            logger.warn(
-              'HTTP import (youtube-dl): DB proxy/cookie pair marked as rate limited.',
-              {
-                httpImportProxyCookiePairId: dbPair.id,
-                httpImportProxyCookieLabel: dbPair.label ?? undefined,
-                targetUrl: options.url,
-                ...lTags()
-              }
-            )
-          }
-
-          logger.warn(
-            'HTTP import (youtube-dl): attempt with DB proxy/cookie pair failed, trying next pair or direct fallback.',
-            {
-              err,
-              httpImportProxyCookiePairId: dbPair.id,
-              httpImportProxyCookieLabel: dbPair.label ?? undefined,
-              targetUrl: options.url,
-              ...lTags()
-            }
-          )
-        }
-      }
-
-      logger.warn(
-        'HTTP import (youtube-dl): all %d DB proxy/cookie pair(s) failed; trying direct (no DB pair).',
-        enabledPairs.length,
-        { err: lastErr, targetUrl: options.url, ...lTags() }
-      )
-
-      return this.runSingleWithDbPair(null, options)
-    }
-
-  private async runSingleWithDbPair (
-      dbPair: HttpImportProxyCookieModel | null,
-      options: {
-      url: string
-      args: string[]
-      timeout?: number
-      processOptions: ProcessOptions
-    }
-  ) {
-      const { url, args, timeout, processOptions } = options
-
-      let cookieTempFile: string | undefined
-      let httpImportProxyCookiePairId: number | undefined
-      let httpImportProxyCookieLabel: string | null | undefined
-
-      try {
-        let additional = YoutubeDLCLI.expandCookiesArgPaths(CONFIG.IMPORT.VIDEOS.HTTP.YOUTUBE_DL_ADDITIONAL_ARGS || [])
-
-        if (dbPair) {
-          httpImportProxyCookiePairId = dbPair.id
-          httpImportProxyCookieLabel = dbPair.label
-          additional = stripCookiesArgs(additional)
-          cookieTempFile = join(CONFIG.STORAGE.TMP_DIR, `yt-import-cookies-${randomUUID()}.txt`)
-          await writeFile(cookieTempFile, dbPair.cookiesBody, { encoding: 'utf-8', mode: 0o600 })
-          additional = [ '--cookies', cookieTempFile, ...additional ]
-        } else {
-          // No DB import proxy/cookie pair: ignore cookies/proxy from YAML additional args; no import list / env proxy.
-          additional = stripProxyArgs(stripCookiesArgs(additional))
-        }
-
-        let completeArgs = this.wrapWithJSRuntimeOptions([ ...additional, ...args ])
-
-        if (dbPair) {
-          completeArgs = [ '--proxy', dbPair.proxyUrl ].concat(completeArgs)
-        } else {
-          completeArgs = this.wrapWithProxyOptions(completeArgs)
-          completeArgs = await this.wrapWithCookiesOptions(completeArgs)
-        }
-
-        completeArgs = this.wrapWithIPOptions(completeArgs)
-        completeArgs = this.wrapWithFFmpegOptions(completeArgs)
-
-        const proxyIdx = completeArgs.findIndex((a, i) => i > 0 && completeArgs[i - 1] === '--proxy')
-        const proxyArg = proxyIdx >= 0 ? completeArgs[proxyIdx] : undefined
-        const cookiesIdx = completeArgs.indexOf('--cookies')
-        const cookiesPath = cookiesIdx >= 0 ? completeArgs[cookiesIdx + 1] : undefined
-        const configProxies = CONFIG.IMPORT.VIDEOS.HTTP.PROXIES
-        const usedImportProxyList = Array.isArray(configProxies) && configProxies.length > 0
-        const usedEnvProxy = !usedImportProxyList && isProxyEnabled()
-        const usedDatabasePair = !!dbPair
-
-        if (proxyArg) {
-          logger.info(
-            'HTTP import (youtube-dl): using proxy for this yt-dlp run (host:port %s).',
-            proxyHostPortForLog(proxyArg),
-            {
-              proxySource: usedDatabasePair
-                ? 'httpImportProxyCookie (database)'
-                : usedImportProxyList
-                  ? 'import.videos.http.proxies'
-                  : usedEnvProxy
-                    ? 'HTTP_PROXY or HTTPS_PROXY'
-                    : 'cli-args',
-              importProxyListSize: usedDatabasePair ? undefined : usedImportProxyList ? configProxies.length : 0,
-              httpImportProxyCookiePairId: httpImportProxyCookiePairId,
-              httpImportProxyCookieLabel: httpImportProxyCookieLabel ?? undefined,
-              targetUrl: url,
-              ...lTags()
-            }
-          )
-        } else {
-          logger.info(
-            'HTTP import (youtube-dl): no proxy for this yt-dlp run (direct connection).',
-            { targetUrl: url, ...lTags() }
-          )
-        }
-
-        if (cookiesPath) {
-          logger.info(
-            'HTTP import (youtube-dl): using cookies file %s.',
-            basename(cookiesPath),
-            {
-              cookiesFileBasename: basename(cookiesPath),
-              cookiesResolvedPath: cookiesPath,
-              httpImportProxyCookiePairId: httpImportProxyCookiePairId,
-              targetUrl: url,
-              ...lTags()
-            }
-          )
-        } else {
-          logger.info(
-            'HTTP import (youtube-dl): no --cookies file for this yt-dlp run.',
-            { targetUrl: url, ...lTags() }
-          )
-        }
-
-        const subProcessBinary = CONFIG.IMPORT.VIDEOS.HTTP.YOUTUBE_DL_RELEASE.PYTHON_PATH || youtubeDLBinaryPath
-        const subProcessArgs = [ ...completeArgs, url ]
-        if (subProcessBinary !== youtubeDLBinaryPath) subProcessArgs.unshift(youtubeDLBinaryPath)
-
-        const subProcess = execa(subProcessBinary, subProcessArgs, processOptions)
-
-        if (timeout) {
-          setTimeout(() => subProcess.kill(), timeout)
-        }
-
-        const output = await subProcess
-
-        if (dbPair) {
-          await HttpImportProxyCookieModel.clearRateLimited(dbPair.id)
-        }
-
-        logger.debug('Run youtube-dl command.', { command: output.command, ...lTags() })
-
-        return output.stdout
-          ? output.stdout.trim().split(/\r?\n/)
-          : undefined
-      } finally {
-        if (cookieTempFile) {
-          await unlink(cookieTempFile).catch(() => {})
-        }
-      }
-    }
+    return output.stdout
+      ? output.stdout.trim().split(/\r?\n/)
+      : undefined
+  }
 
   private wrapWithJSRuntimeOptions (args: string[]) {
-      if (CONFIG.IMPORT.VIDEOS.HTTP.YOUTUBE_DL_RELEASE.NAME === 'yt-dlp') {
-        return [ '--js-runtimes', 'node:' + process.execPath ].concat(args)
-      }
-
-      return args
+    if (CONFIG.IMPORT.VIDEOS.HTTP.YOUTUBE_DL_RELEASE.NAME === 'yt-dlp') {
+      return [ '--js-runtimes', 'node:' + process.execPath ].concat(args)
     }
+
+    return args
+  }
 
   private wrapWithProxyOptions (args: string[]) {
-      const config = CONFIG.IMPORT.VIDEOS.HTTP.PROXIES
-      const configProxyEnabled = Array.isArray(config) && config.length !== 0
+    const config = CONFIG.IMPORT.VIDEOS.HTTP.PROXIES
+    const configProxyEnabled = Array.isArray(config) && config.length !== 0
 
-      if (configProxyEnabled || isProxyEnabled()) {
-        const proxy = configProxyEnabled
-          ? config[randomInt(0, config.length)]
-          : getProxy()
+    if (configProxyEnabled || isProxyEnabled()) {
+      const proxy = configProxyEnabled
+        ? config[randomInt(0, config.length)]
+        : getProxy()
 
-        logger.debug('Using proxy %s for YoutubeDL', proxy, lTags())
+      logger.debug('Using proxy %s for YoutubeDL', proxy, lTags())
 
-        return [ '--proxy', proxy ].concat(args)
-      }
-
-      return args
+      return [ '--proxy', proxy ].concat(args)
     }
+
+    return args
+  }
 
   private wrapWithIPOptions (args: string[]) {
-      if (CONFIG.IMPORT.VIDEOS.HTTP.FORCE_IPV4) {
-        logger.debug('Force ipv4 for YoutubeDL')
+    if (CONFIG.IMPORT.VIDEOS.HTTP.FORCE_IPV4) {
+      logger.debug('Force ipv4 for YoutubeDL')
 
-        return [ '--force-ipv4' ].concat(args)
-      }
-
-      return args
+      return [ '--force-ipv4' ].concat(args)
     }
+
+    return args
+  }
 
   private async wrapWithCookiesOptions (args: string[]) {
-      if (!CONFIG.IMPORT.VIDEOS.HTTP.COOKIES.ENABLED) {
-        return args
-      }
-
-      const cookiesPath = join(CONFIG.STORAGE.TMP_PERSISTENT_DIR, 'youtube-cookies.txt')
-
-      if (!await pathExists(cookiesPath)) {
-        logger.error(
-          'yt-dlp cookies are enabled but the cookies file %s does not exist. Continuing without cookies.',
-          cookiesPath,
-          lTags()
-        )
-
-        return args
-      }
-
-      logger.debug('Using cookies file %s for YoutubeDL', cookiesPath, lTags())
-
-      return [ '--cookies', cookiesPath ].concat(args)
+    if (!CONFIG.IMPORT.VIDEOS.HTTP.COOKIES.ENABLED) {
+      return args
     }
 
-  private wrapWithFFmpegOptions (args: string[]) {
-      if (process.env.FFMPEG_PATH) {
-        logger.debug('Using ffmpeg location %s for YoutubeDL', process.env.FFMPEG_PATH, lTags())
+    const cookiesPath = join(CONFIG.STORAGE.TMP_PERSISTENT_DIR, 'youtube-cookies.txt')
 
-        return [ '--ffmpeg-location', process.env.FFMPEG_PATH ].concat(args)
-      }
+    if (!await pathExists(cookiesPath)) {
+      logger.error(
+        'yt-dlp cookies are enabled but the cookies file %s does not exist. Continuing without cookies.',
+        cookiesPath,
+        lTags()
+      )
 
       return args
     }
+
+    logger.debug('Using cookies file %s for YoutubeDL', cookiesPath, lTags())
+
+    return [ '--cookies', cookiesPath ].concat(args)
   }
+
+  private wrapWithFFmpegOptions (args: string[]) {
+    if (process.env.FFMPEG_PATH) {
+      logger.debug('Using ffmpeg location %s for YoutubeDL', process.env.FFMPEG_PATH, lTags())
+
+      return [ '--ffmpeg-location', process.env.FFMPEG_PATH ].concat(args)
+    }
+
+    return args
+  }
+}

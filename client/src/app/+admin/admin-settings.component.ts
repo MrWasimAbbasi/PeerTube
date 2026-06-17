@@ -57,10 +57,6 @@ export class AdminSettingsComponent implements OnInit {
   private buildConfigurationItems () {
     if (this.hasRight(UserRight.MANAGE_CONFIGURATION)) {
       this.menuEntries.push({ label: $localize`Configuration`, routerLink: '/admin/settings/config' })
-      this.menuEntries.push({
-        label: $localize`HTTP import (proxy/cookies)`,
-        routerLink: '/admin/settings/http-import-proxy-cookies'
-      })
     }
   }
 

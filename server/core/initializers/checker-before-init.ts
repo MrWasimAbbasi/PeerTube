@@ -121,7 +121,6 @@ export function checkMissedConfig () {
     'import.videos.http.force_ipv4',
     'import.videos.http.proxies',
     'import.videos.http.cookies.enabled',
-    'import.videos.http.youtube_dl_additional_args',
     'import.video_channel_synchronization.enabled',
     'import.video_channel_synchronization.max_per_user',
     'import.video_channel_synchronization.check_interval',
