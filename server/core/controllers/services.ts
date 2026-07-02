@@ -9,6 +9,7 @@ import { VideoModel } from '@server/models/video/video.js'
 import { MChannelSummary, MThumbnail } from '@server/types/models/index.js'
 import cors from 'cors'
 import express from 'express'
+import { CONFIG } from '../initializers/config.js'
 import { EMBED_SIZE, WEBSERVER } from '../initializers/constants.js'
 import { apiRateLimiter, asyncMiddleware, oembedValidator } from '../middlewares/index.js'
 import { accountHandleGetValidatorFactory } from '../middlewares/validators/index.js'
@@ -156,7 +157,7 @@ function buildOEmbed (options: {
     title,
     author_name: channel.name,
     author_url: channel.Actor.url,
-    provider_name: 'PeerTube',
+    provider_name: CONFIG.INSTANCE.NAME,
     provider_url: webserverUrl
   }
 
