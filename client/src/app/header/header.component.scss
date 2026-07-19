@@ -196,14 +196,6 @@ my-actor-avatar {
   .logged-in-info {
     display: none;
   }
-
-  .login-icon {
-    display: inline-block;
-  }
-
-  .login-label {
-    display: none;
-  }
 }
 
 @media screen and (max-width: $mobile-view) {
